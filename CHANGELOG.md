@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.4 — 2026-12-02
+
+An answer the person picked in the agent's question is theirs (Anton, 02.12: the review of 01.12 opened with four
+"was this your answer?" about answers of 28.11, every one of them his).
+
+- In Claude Code the review asks with the question tool, and the person answers by picking (buttons in the app and
+  over Remote Control). Claude Code writes the pick as a tool result, which the reader skipped as the harness's line,
+  and the review itself starts with a slash command, which is no message either. So a review answered with picks
+  left nothing of the person's near its answers, and the next night asked about each of them again. The nightly
+  pass now takes the time of a pick as the person's (only a real one: not a subagent's line, not a declined
+  question, not a command's output with the same words); its text is never read as theirs, it backs no fact and
+  starts no possible new fact.
+- The position cache of Claude Code transcripts is version 2: a cache of 0.9.3 skipped the lines of picks for good,
+  so it is dropped and each transcript read whole once.
+
 ## 0.9.3 — 2026-11-28
 
 The plugin goes through this repository's own marketplace only (Anton: the Anthropic directory refused 0.9.1 and 0.9.2

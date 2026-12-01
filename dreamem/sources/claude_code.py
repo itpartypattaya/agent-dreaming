@@ -6,7 +6,10 @@ Who wrote a ``type: user`` line is told by a combination of fields, not by one (
   app's transport, not a machine.
 - ``promptSource: system``, ``turnOrigin`` of ``sdk`` / ``task_notification`` / ``scheduled`` — the harness, a background
   task, a scheduled job, another session.
-- ``isMeta``, ``isSidechain`` (a subagent), ``isCompactSummary``, ``tool_result`` blocks — never a person.
+- ``isMeta``, ``isSidechain`` (a subagent), ``isCompactSummary``, ``tool_result`` blocks — never a person's words.
+  One tool result is a person's act, though: their pick in a question the agent asked (AskUserQuestion — buttons in
+  the app and over Remote Control), with the pick in ``toolUseResult`` (``questions`` and ``answers``). Its time is
+  kept as an act (``Coverage.acts``: the person was there), never its text: the options are the agent's words (0.9.4).
 - No ``turnOrigin`` at all — slash commands, their output, "[Request interrupted…]". Versions older than the field
   sent a person's prompt as ``promptSource: sdk`` (Desktop) or with neither field: such a line counts as a person's only
   when its ``version`` is older than every version seen writing ``turnOrigin`` — never when no such version was seen. Any other plain text without it is a
@@ -32,7 +35,7 @@ from .jsonl import records
 
 CLIENT = "claude-code"
 _MACHINE_ORIGINS = {"sdk", "task_notification", "scheduled"}
-CACHE_VERSION = 1
+CACHE_VERSION = 2  # 2 (0.9.4): picks are kept too; a cache of 1 skipped their lines for good
 _SPAN = 4096  # bytes at the start and before the end of what was read that must not change
 
 
@@ -82,8 +85,30 @@ def _version(value) -> tuple | None:
 
 
 def _maybe_user(raw: bytes) -> bool:
-    # A tool result is the harness's line, and the bulk of a transcript: never parsed.
-    return b'"user"' in raw and b'"tool_use_id"' not in raw
+    # A tool result is the harness's line, and the bulk of a transcript: never parsed — but for what may be a pick.
+    return b'"user"' in raw and (b'"tool_use_id"' not in raw or _maybe_pick(raw))
+
+
+def _maybe_pick(raw: bytes) -> bool:
+    return b'"toolUseResult"' in raw and b'"answers"' in raw and b'"questions"' in raw
+
+
+def _pick(obj: dict) -> bool:
+    """The person picked an answer in the agent's question: a tool result of the main session whose
+    ``toolUseResult`` holds the questions and at least one answer. A declined question, a subagent's line or a
+    command's output that holds the same words is not."""
+    if obj.get("type") != "user" or obj.get("isSidechain") or obj.get("isMeta"):
+        return False
+    message = obj.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    if not isinstance(content, list) or not any(isinstance(b, dict) and b.get("type") == "tool_result"
+                                                for b in content):
+        return False
+    result = obj.get("toolUseResult")
+    if not isinstance(result, dict) or not isinstance(result.get("questions"), list) or not result["questions"]:
+        return False
+    answers = result.get("answers")
+    return isinstance(answers, dict) and any(isinstance(a, str) and a.strip() for a in answers.values())
 
 
 def _digest(handle, start: int, end: int) -> str:
@@ -204,6 +229,13 @@ def read(projects: Path, since: float, now: float | None = None,
         (a person's words, or a line decided once every file is read), with the version it shows writing turnOrigin."""
         if obj.get("type") != "user":
             return "none", None
+        if _pick(obj):
+            ts = _ts(obj.get("timestamp"))
+            key = f"pick:{obj.get('uuid') or obj.get('timestamp')}"
+            if ts is not None and since <= ts <= now + 86400 and key not in seen:
+                seen.add(key)
+                cov.acts.append(ts)
+            return None, None  # read again every pass, as a person's line is
         message = obj.get("message")
         if not isinstance(message, dict) or message.get("role") != "user":
             return "none", None

@@ -246,7 +246,7 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
             note = note_of(q.get("conflicts") or [], notes)
             if note is not None:
                 q["note"] = {k: getattr(note, k) for k in NOTE_KEYS}
-    for item in unbacked or []:  # an answer recorded as the person's with no message of theirs near it
+    for item in unbacked or []:  # an answer recorded as the person's with no message or pick of theirs near it
         qs.append({"section": "unbacked", "bucket": None, "seen_key": None, "fact_id": item.get("fact_id"),
                    "about": item["about"], "store": store})
     for item in candidates or []:  # references and digests only: the review reads the words again
