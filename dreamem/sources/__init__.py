@@ -37,6 +37,7 @@ class Coverage:
     messages: int = 0
     reasons: dict = field(default_factory=dict)
     kinds: dict = field(default_factory=dict)
+    acts: list = field(default_factory=list)  # when the person acted without words (a pick): times only, never kept
 
     def note(self, reason: str, n: int = 1) -> None:
         self.reasons[reason] = self.reasons.get(reason, 0) + n

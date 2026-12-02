@@ -13,6 +13,8 @@ from pathlib import Path
 
 from dreamem.paths import homes
 
+ASK_ID = "toolu_011Lc9GBabR6ek3anWQB6FFa"  # the id of a question tool call in Anton's review of 01.12.2026
+
 HISTORY = """
 CREATE TABLE facts (fact_id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT, category TEXT DEFAULT 'general',
     tags TEXT DEFAULT '', trust_score REAL DEFAULT 0.5, retrieval_count INTEGER DEFAULT 0,
@@ -155,6 +157,46 @@ class World:
             line.pop("turnOrigin")
         if source is None:
             line.pop("promptSource")
+        line.update(flags)
+        return line
+
+    def claude_ask(self, question, label, *, ts=None, session="review", version="2.1.333", tool_id=ASK_ID,
+                   name="AskUserQuestion", **flags):
+        """The agent's line that asks the question (one tool_use block per line, as Claude Code writes it)."""
+        line = {"parentUuid": str(uuid.uuid4()), "isSidechain": False, "userType": "external",
+                "entrypoint": "claude-desktop", "cwd": str(self.project), "sessionId": session, "version": version,
+                "gitBranch": "main", "type": "assistant",
+                "message": {"id": "msg_01", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+                            "content": [{"type": "tool_use", "id": tool_id, "name": name, "caller": {"type": "direct"},
+                                         "input": {"questions": [{"question": question, "header": "Разбор памяти",
+                                                                  "multiSelect": False,
+                                                                  "options": [{"label": label, "description": "так"},
+                                                                              {"label": "Нет", "description": "нет"}]}]}}],
+                            "stop_reason": "tool_use"},
+                "uuid": str(uuid.uuid4()), "timestamp": iso(ts if ts is not None else time.time() - 30)}
+        line.update(flags)
+        return line
+
+    def claude_pick(self, question, label, *, ts=None, session="review", version="2.1.333", answers=None,
+                    tool_id=ASK_ID, **flags):
+        """The line Claude Code writes when the person picks an answer in a question the agent asked
+        (AskUserQuestion): a tool result, with the pick in ``toolUseResult``. Shaped as Anton's review of 01.12.2026
+        recorded it (Remote Control, Claude Code 2.1.33x): the person's choice, not their words."""
+        picked = {question: label} if answers is None else answers
+        content = "Your questions have been answered: " + ", ".join(f'"{q}"="{a}"' for q, a in picked.items()) + \
+                  ". You can now continue with these answers in mind."
+        line = {"parentUuid": str(uuid.uuid4()), "isSidechain": False, "promptId": str(uuid.uuid4()),
+                "userType": "external", "entrypoint": "claude-desktop", "cwd": str(self.project),
+                "sessionId": session, "version": version, "gitBranch": "main", "type": "user",
+                "message": {"role": "user", "content": [
+                    {"tool_use_id": tool_id, "type": "tool_result", "content": content}]},
+                "uuid": str(uuid.uuid4()), "timestamp": iso(ts if ts is not None else time.time() - 10),
+                "toolUseResult": {"questions": [{"question": question, "header": "Разбор памяти", "multiSelect": False,
+                                                 "options": [{"label": label, "description": "так и есть"},
+                                                             {"label": "Нет", "description": "не так"}]}],
+                                  "answers": picked},
+                "sourceToolAssistantUUID": str(uuid.uuid4()),
+                "permissionDecision": {"decision": "accept", "source": "user_temporary"}}
         line.update(flags)
         return line
 

@@ -246,7 +246,7 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
             note = note_of(q.get("conflicts") or [], notes)
             if note is not None:
                 q["note"] = {k: getattr(note, k) for k in NOTE_KEYS}
-    for item in unbacked or []:  # an answer recorded as the person's with no message of theirs near it
+    for item in unbacked or []:  # an answer recorded as the person's with no message or pick of theirs near it
         qs.append({"section": "unbacked", "bucket": None, "seen_key": None, "fact_id": item.get("fact_id"),
                    "about": item["about"], "store": store})
     for item in candidates or []:  # references and digests only: the review reads the words again
@@ -530,9 +530,19 @@ def unbacked_answers(previous: dict | None, times: list[float], sessions_complet
 
     items, held = [], 0
     stamps = sorted(times)
+
+    def backed(at) -> bool:
+        """The person wrote, or picked an answer, in the 20 minutes before *at* or the minute after it."""
+        t = at.timestamp()
+        i = bisect.bisect_left(stamps, t - UNBACKED_WINDOW)
+        return i < len(stamps) and stamps[i] <= t + 60
+
     for q in (previous or {}).get("questions") or []:
         if q.get("section") == "unbacked":
             if q.get("status") in OPEN:
+                at = _stamp((q.get("about") or {}).get("decided_at"))
+                if sessions_complete and at is not None and backed(at):
+                    continue  # an older reader missed what backs it (0.9.3 read no picks): not asked again
                 items.append({"about": q["about"], "fact_id": q.get("fact_id")})
             continue
         if q.get("by") != PERSON or not settled(q):  # a call never made changed nothing: it comes back anyway
@@ -543,9 +553,7 @@ def unbacked_answers(previous: dict | None, times: list[float], sessions_complet
         if not sessions_complete:
             held += 1
             continue
-        t = at.timestamp()
-        i = bisect.bisect_left(stamps, t - UNBACKED_WINDOW)
-        if i < len(stamps) and stamps[i] <= t + 60:
+        if backed(at):
             continue  # the person wrote just before (or as) it was recorded
         ids = sorted(fact_ids(q))
         items.append({"fact_id": (q.get("keep") or {}).get("fact_id") or (ids[0] if ids else None),

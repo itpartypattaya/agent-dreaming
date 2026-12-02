@@ -7,7 +7,7 @@ from datetime import datetime
 from .questions import CLOSED, DEFERRED, OPEN, settled
 
 SECTION_TITLE = {
-    "unbacked": "recorded as the person's, but no message of theirs was read near it — was it their answer?",
+    "unbacked": "recorded as the person's, but no message or pick of theirs was read near it — was it their answer?",
     "duplicate": "look like one fact — merge?",
     "external_duplicate": "observations look alike — drop the second or keep both?",
     "conflict": "conflicts with what memory says",

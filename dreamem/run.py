@@ -88,12 +88,13 @@ def gather(homes: Homes, settings: dict, now: float, *, keep: bool = True) -> di
     position cache but leaves it as it was."""
     days = int((settings.get("windows") or {}).get("corroboration_days", 30))
     since = now - days * 86400
-    msgs, coverage = [], {}
+    msgs, coverage, acts = [], {}, []
     clients = settings.get("clients") or []
     if "claude-code" in clients:
         got, cov = src_claude.read(homes.claude_projects, since, now, cache=homes.dreaming / CLAUDE_CACHE,
                                    keep=keep)
         msgs += got
+        acts += cov.acts
         coverage["claude-code"] = cov.as_dict()
     if "codex" in clients:
         got, cov = src_codex.read(homes.codex_session_dirs(), since, now)
@@ -107,7 +108,9 @@ def gather(homes: Homes, settings: dict, now: float, *, keep: bool = True) -> di
         got, cov = src_gemini.read_gemini(homes.gemini, since, now)
         msgs += got
         coverage["gemini-cli"] = cov.as_dict()
-    times = [m.ts for m in msgs]  # every message read, a screened one too: when the person wrote (0.9.1)
+    # When the person was there: every message read, a screened one too (0.9.1), and every answer they picked in a
+    # question the agent asked (0.9.4) — the review asks so in Claude Code, and a pick is no message.
+    times = [m.ts for m in msgs] + acts
     kept, screened = screen.messages(msgs, int(settings.get("max_message_chars", 2000)))
     projects = _Projects()
     for m in kept:
