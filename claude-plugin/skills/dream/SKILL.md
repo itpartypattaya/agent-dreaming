@@ -45,7 +45,8 @@ carry out exactly their answers, then tell them in a few lines what was done.
    dates, places; nothing negated); say in `--verified` why they are one. When the second says more, merge with
    `--text` holding both. Any doubt: the person's. Then, for each question left, ask the person plainly. Sections and the answers each takes:
    - `unbacked` — an answer recorded as the person's, with nothing of theirs read in the 20 minutes before it (a
-     message, or a pick in a question you asked them with the question tool): only they answer it (asked first). **mine** / **not-mine**. On not-mine show them what that answer did
+     message, or their pick in a question an agent asked with the question tool): only they answer it (asked
+     first). **mine** / **not-mine**. On not-mine show them what that answer did
      (`memory_history` of the fact) and make the printed call if there is one (`memory_revert`: it undoes the
      fact's last change, so check in the history that the last one is that answer's — otherwise `dreamem
      failed` and tell them); with no call, say plainly that it cannot be undone by a call.

@@ -4,6 +4,7 @@ Requirements: a pass with the cache reads exactly what a pass without it reads â
 whatever happened to the files between passes (grew, a line half written then finished, rewritten, gone, the cache
 broken); a file nobody touched is not read again from the start; the cache holds no word of what a person said.
 """
+import hashlib
 import json
 import time
 
@@ -142,10 +143,14 @@ def test_a_file_that_left_the_window_leaves_the_cache(world, tmp_path):
 
 def test_a_broken_cache_is_read_past(world, tmp_path):
     cache = tmp_path / "cache.json"
-    world.claude_file([world.claude_line(SECRET)])
-    for junk in (b"{ not json", b'{"v": 1, "files": {"C--work-shop/s1.jsonl": {"scanned": "x"}}}',
-                 b'{"v": 1, "files": {"C--work-shop/s1.jsonl": {"scanned": 0, "head": 1, "lines": [[0, 9999]]}}}'):
-        cache.write_bytes(junk)
+    path = world.claude_file([world.claude_line(SECRET)])
+    v = claude_code.CACHE_VERSION  # entries of this version, or the version check alone would throw them out
+    whole = hashlib.sha1(path.read_bytes()).hexdigest()  # what position -1 "reads": read(-1) is the whole file
+    for junk in (b"{ not json", {"v": v, "files": {"C--work-shop/s1.jsonl": {"scanned": "x"}}},
+                 {"v": v, "files": {"C--work-shop/s1.jsonl": {"scanned": 0, "head": 1, "lines": [[0, 9999]]}}},
+                 {"v": v, "files": {"C--work-shop/s1.jsonl": {"scanned": -1, "head": whole, "tail": whole,
+                                                              "lines": []}}}):
+        cache.write_bytes(junk if isinstance(junk, bytes) else json.dumps(junk).encode())
         same(*both(world, cache))
 
 

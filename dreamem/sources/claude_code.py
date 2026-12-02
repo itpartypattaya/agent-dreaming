@@ -93,22 +93,40 @@ def _maybe_pick(raw: bytes) -> bool:
     return b'"toolUseResult"' in raw and b'"answers"' in raw and b'"questions"' in raw
 
 
+def _picked(answer) -> bool:
+    """One answer of the question tool: a label or the person's own text; several labels when the question took
+    more than one."""
+    if isinstance(answer, str):
+        return bool(answer.strip())
+    return isinstance(answer, list) and bool(answer) and all(isinstance(a, str) and a.strip() for a in answer)
+
+
 def _pick(obj: dict) -> bool:
-    """The person picked an answer in the agent's question: a tool result of the main session whose
-    ``toolUseResult`` holds the questions and at least one answer. A declined question, a subagent's line or a
-    command's output that holds the same words is not."""
-    if obj.get("type") != "user" or obj.get("isSidechain") or obj.get("isMeta"):
+    """The person picked an answer in the agent's question: a tool result of the main session, not refused or
+    interrupted, whose ``toolUseResult`` has the question tool's shape — the questions asked, and answers each to
+    one of them. A declined question, a line of a subagent, a scheduled job, a background task or another program
+    driving the session, and a command's or another tool's output that holds the same words are not."""
+    if obj.get("type") != "user" or classify(obj) == MACHINE:
         return False
     message = obj.get("message")
-    content = message.get("content") if isinstance(message, dict) else None
-    if not isinstance(content, list) or not any(isinstance(b, dict) and b.get("type") == "tool_result"
-                                                for b in content):
+    if not isinstance(message, dict) or message.get("role") != "user":
+        return False
+    content = message.get("content")
+    results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] \
+        if isinstance(content, list) else []
+    if not results or any(b.get("is_error") for b in results):
         return False
     result = obj.get("toolUseResult")
-    if not isinstance(result, dict) or not isinstance(result.get("questions"), list) or not result["questions"]:
+    if not isinstance(result, dict) or result.get("interrupted"):
+        return False
+    asked = result.get("questions")
+    if not isinstance(asked, list) or not asked or not all(
+            isinstance(q, dict) and isinstance(q.get("question"), str) and q["question"].strip() for q in asked):
         return False
     answers = result.get("answers")
-    return isinstance(answers, dict) and any(isinstance(a, str) and a.strip() for a in answers.values())
+    texts = {q["question"] for q in asked}
+    return isinstance(answers, dict) and bool(answers) and all(
+        key in texts and _picked(value) for key, value in answers.items())
 
 
 def _digest(handle, start: int, end: int) -> str:
@@ -151,7 +169,7 @@ def _at(handle, entry: dict) -> tuple[list[bytes], dict] | None:
     try:
         size = handle.seek(0, 2)
         scanned = int(entry["scanned"])
-        if size < scanned or _marks(handle, scanned) != {"head": entry.get("head"), "tail": entry.get("tail")}:
+        if scanned < 0 or size < scanned or _marks(handle, scanned) != {"head": entry.get("head"), "tail": entry.get("tail")}:
             return None
         copy = {"lines": [[int(o), int(n)] for o, n in entry["lines"]], "machine": int(entry.get("machine", 0)),
                 "unknown": int(entry.get("unknown", 0)), "tagged": [[int(x) for x in v] for v in entry.get("tagged", [])]}

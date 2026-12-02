@@ -78,19 +78,47 @@ def test_a_pick_long_before_the_answer_does_not_back_it(world):
     assert len(found) == 1
 
 
+def errored(w):
+    line = w.claude_pick(QUESTION, "Да")
+    line["message"]["content"][0]["is_error"] = True  # a hook or the harness refused the call
+    return line
+
+
+def interrupted(w):
+    line = w.claude_pick(QUESTION, "Да")
+    line["toolUseResult"]["interrupted"] = True
+    return line
+
+
 @pytest.mark.parametrize("make", [
     # a subagent cannot speak for the person
     lambda w: w.claude_pick(QUESTION, "Да", isSidechain=True),
-    # the person closed the question without picking
+    # nor a scheduled job, a background task, another program driving the session, a summary of a compacted one
+    lambda w: w.claude_pick(QUESTION, "Да", turnOrigin="scheduled"),
+    lambda w: w.claude_pick(QUESTION, "Да", turnOrigin="sdk"),
+    lambda w: w.claude_pick(QUESTION, "Да", promptSource="system"),
+    lambda w: w.claude_pick(QUESTION, "Да", isCompactSummary=True),
+    # the person closed the question without picking, or the call never reached them
     lambda w: {**w.claude_pick(QUESTION, "Да"), "toolUseResult": "User declined to answer questions"},
     lambda w: w.claude_pick(QUESTION, "Да", answers={}),
+    errored,
+    interrupted,
     # a command's output that holds the same words is the harness's, not a pick
     lambda w: {**w.claude_pick(QUESTION, "Да"),
                "toolUseResult": {"stdout": '{"questions": [1], "answers": {"q": "Да"}}', "stderr": "",
                                  "interrupted": False, "isImage": False, "noOutputExpected": False}},
-], ids=["subagent", "declined", "empty", "command-output"])
+    # another tool's result of the same keys, not the question tool's
+    lambda w: {**w.claude_pick(QUESTION, "Да"), "toolUseResult": {"questions": [1], "answers": {"q": "Да"}}},
+    lambda w: w.claude_pick(QUESTION, "Да", answers={"another question": "Да"}),
+], ids=["subagent", "scheduled", "sdk", "system", "compact-summary", "declined", "empty", "error", "interrupted",
+        "command-output", "other-tool-shape", "answer-to-no-question"])
 def test_only_a_real_pick_backs_an_answer(world, make):
     assert len(answered_with(world, make(world))) == 1
+
+
+def test_a_pick_of_several_options_backs_the_answer_too(world):
+    pick = world.claude_pick(QUESTION, "Да", answers={QUESTION: ["Да", "Позже"]})
+    assert answered_with(world, pick) == []
 
 
 def test_a_pick_is_the_persons_act_not_their_words(world):
@@ -101,6 +129,21 @@ def test_a_pick_is_the_persons_act_not_their_words(world):
     assert len(cov.acts) == 1 and abs(cov.acts[0] - (time.time() - 10)) < 5
     assert cov.kinds.get("human") == 1  # coverage counts what it counted before: one typed line
     assert "acts" not in cov.as_dict() and "Да" not in json.dumps(cov.as_dict(), ensure_ascii=False)
+
+
+def test_no_word_of_a_pick_is_kept_anywhere_by_a_night(world):
+    label = "Да, это верно про сервер hr-ovh"
+    world.fact(VERSION, origin="inferred", days_old=2)
+    q = night(world)["questions"][0]
+    review_session(world, world.claude_pick(QUESTION, label, ts=time.time() - 10))
+    review.decide(world.homes, q["qid"], "yes", out=quiet)
+    review.mark(world.homes, q["qid"], "applied", out=quiet)
+    assert unbacked(night(world)) == []
+    for path in world.homes.dreaming.rglob("*"):
+        if path.is_file():
+            raw = path.read_bytes()
+            for word in ("hr-ovh", "Да, это верно"):
+                assert word.encode() not in raw and word.encode("unicode_escape") not in raw, path
 
 
 def test_a_pick_is_found_through_the_position_cache(world, tmp_path):

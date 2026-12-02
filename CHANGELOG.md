@@ -12,8 +12,12 @@ An answer the person picked in the agent's question is theirs (Anton, 02.12: the
   pass now takes the time of a pick as the person's (only a real one: not a subagent's line, not a declined
   question, not a command's output with the same words); its text is never read as theirs, it backs no fact and
   starts no possible new fact.
+- A pick counts only when it has the question tool's shape: the questions asked and answers each to one of them,
+  not refused (`is_error`) or interrupted, and not on a line of a subagent, a scheduled job, a background task, a
+  program driving the session or a compacted summary (Antigravity's review of this release).
 - The position cache of Claude Code transcripts is version 2: a cache of 0.9.3 skipped the lines of picks for good,
-  so it is dropped and each transcript read whole once.
+  so it is dropped and each transcript read whole once. A cache entry with a negative position is read past: the
+  position -1 with matching digests stopped the whole pass with an error (since 0.4.0).
 
 ## 0.9.3 — 2026-11-28
 
