@@ -12,12 +12,22 @@ An answer the person picked in the agent's question is theirs (Anton, 02.12: the
   pass now takes the time of a pick as the person's (only a real one: not a subagent's line, not a declined
   question, not a command's output with the same words); its text is never read as theirs, it backs no fact and
   starts no possible new fact.
-- A pick counts only when it has the question tool's shape: the questions asked and answers each to one of them,
-  not refused (`is_error`) or interrupted, and not on a line of a subagent, a scheduled job, a background task, a
-  program driving the session or a compacted summary (Antigravity's review of this release).
+- A pick counts only as the answer to a call of the question tool (`AskUserQuestion`) on an agent's line of the
+  main session, with that tool's shape: the questions asked and answers each to one of them (a label, several, or
+  the person's own text), not refused (`is_error`) or interrupted, and not on a line of a subagent, a scheduled
+  job, a background task, a program driving the session or a compacted summary (Antigravity's and Codex's reviews
+  of this release).
+- A "was this your answer?" check left open by 0.9.3 is not carried on once the pass finds what backs the answer.
 - The position cache of Claude Code transcripts is version 2: a cache of 0.9.3 skipped the lines of picks for good,
-  so it is dropped and each transcript read whole once. A cache entry with a negative position is read past: the
-  position -1 with matching digests stopped the whole pass with an error (since 0.4.0).
+  so it is dropped and each transcript read whole once. A cache entry with a negative position or an impossible
+  line length is read past: with matching digests either stopped the whole pass with an error (since 0.4.0). An
+  unreadable cache is read past too, and a dry run leaves a broken cache where it is (it set it aside before).
+- A transcript timestamp without a zone is UTC, as Claude Code writes them, not the machine's local time; a
+  `turnOrigin` of an unknown shape is unknown, and no longer stops the pass.
+- Known limits, unchanged: a message or pick in any session counts, not only the review's (the window is still
+  the only link between an answer and the person); a line rewritten in the middle of a transcript to the same
+  size, keeping its first and last 4 KiB, is not seen through the cache; a pick Claude Code wrote without
+  `toolUseResult` is not read, and that answer is asked about.
 
 ## 0.9.3 — 2026-11-28
 

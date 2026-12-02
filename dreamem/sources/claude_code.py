@@ -8,8 +8,9 @@ Who wrote a ``type: user`` line is told by a combination of fields, not by one (
   task, a scheduled job, another session.
 - ``isMeta``, ``isSidechain`` (a subagent), ``isCompactSummary``, ``tool_result`` blocks — never a person's words.
   One tool result is a person's act, though: their pick in a question the agent asked (AskUserQuestion — buttons in
-  the app and over Remote Control), with the pick in ``toolUseResult`` (``questions`` and ``answers``). Its time is
-  kept as an act (``Coverage.acts``: the person was there), never its text: the options are the agent's words (0.9.4).
+  the app and over Remote Control), with the pick in ``toolUseResult`` (``questions`` and ``answers``), answering a
+  ``tool_use`` of that name on an agent's line of the main session. Its time is kept as an act (``Coverage.acts``:
+  the person was there), never its text: the options are the agent's words (0.9.4).
 - No ``turnOrigin`` at all — slash commands, their output, "[Request interrupted…]". Versions older than the field
   sent a person's prompt as ``promptSource: sdk`` (Desktop) or with neither field: such a line counts as a person's only
   when its ``version`` is older than every version seen writing ``turnOrigin`` — never when no such version was seen. Any other plain text without it is a
@@ -26,26 +27,30 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
-from ..fsutil import read_json, write_private
+from ..fsutil import write_private
 from . import HUMAN, MACHINE, UNKNOWN, Coverage, Message, clean_text
 from .jsonl import records
 
 CLIENT = "claude-code"
 _MACHINE_ORIGINS = {"sdk", "task_notification", "scheduled"}
 CACHE_VERSION = 2  # 2 (0.9.4): picks are kept too; a cache of 1 skipped their lines for good
+ASK_TOOL = "AskUserQuestion"  # Claude Code's question tool: the buttons a person picks from
 _SPAN = 4096  # bytes at the start and before the end of what was read that must not change
 
 
 def _ts(value) -> float | None:
+    """Unix time of a transcript timestamp. Claude Code writes UTC with a "Z"; one without a zone is UTC too, never the
+    machine's local time (seven hours off in Bangkok, enough to miss every window)."""
     if not isinstance(value, str) or not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        at = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+    return (at if at.tzinfo is not None else at.replace(tzinfo=timezone.utc)).timestamp()
 
 
 def _text(message: dict) -> str | None:
@@ -70,6 +75,8 @@ def classify(obj: dict) -> str:
     if obj.get("isMeta") or obj.get("isSidechain") or obj.get("isCompactSummary"):
         return MACHINE
     origin, source = obj.get("turnOrigin"), obj.get("promptSource")
+    if not isinstance(origin, (str, type(None))) or not isinstance(source, (str, type(None))):
+        return UNKNOWN  # a shape we do not know (a list, a number): never a person's, and no reason to stop the pass
     if source == "system" or origin in _MACHINE_ORIGINS:
         return MACHINE
     if origin == "human":
@@ -93,6 +100,27 @@ def _maybe_pick(raw: bytes) -> bool:
     return b'"toolUseResult"' in raw and b'"answers"' in raw and b'"questions"' in raw
 
 
+def _maybe_ask(raw: bytes) -> bool:
+    # The agent's line that asks the question a pick answers; the rest of the agent's lines are never parsed.
+    return b'"assistant"' in raw and b'"' + ASK_TOOL.encode() + b'"' in raw and b'"tool_use"' in raw
+
+
+def _kept(raw: bytes) -> bool:
+    return _maybe_user(raw) or _maybe_ask(raw)
+
+
+def _asks(obj: dict) -> list[str]:
+    """The ids of the question tool's calls on an agent's line of the main session."""
+    if obj.get("type") != "assistant" or obj.get("isSidechain") or obj.get("isMeta"):
+        return []
+    message = obj.get("message")
+    content = message.get("content") if isinstance(message, dict) and message.get("role") == "assistant" else None
+    if not isinstance(content, list):
+        return []
+    return [b["id"] for b in content if isinstance(b, dict) and b.get("type") == "tool_use"
+            and b.get("name") == ASK_TOOL and isinstance(b.get("id"), str) and b["id"]]
+
+
 def _picked(answer) -> bool:
     """One answer of the question tool: a label or the person's own text; several labels when the question took
     more than one."""
@@ -101,32 +129,35 @@ def _picked(answer) -> bool:
     return isinstance(answer, list) and bool(answer) and all(isinstance(a, str) and a.strip() for a in answer)
 
 
-def _pick(obj: dict) -> bool:
-    """The person picked an answer in the agent's question: a tool result of the main session, not refused or
-    interrupted, whose ``toolUseResult`` has the question tool's shape — the questions asked, and answers each to
-    one of them. A declined question, a line of a subagent, a scheduled job, a background task or another program
-    driving the session, and a command's or another tool's output that holds the same words are not."""
+def _pick(obj: dict) -> str | None:
+    """The id of the question tool call the person answered by picking, or None: a tool result of the main session,
+    not refused or interrupted, whose ``toolUseResult`` has the question tool's shape — the questions asked, and
+    answers each to one of them. The caller still checks that the id is a call of the question tool. A declined
+    question, a line of a subagent, a scheduled job, a background task or another program driving the session, and
+    a command's or another tool's output that holds the same words are not."""
     if obj.get("type") != "user" or classify(obj) == MACHINE:
-        return False
+        return None
     message = obj.get("message")
     if not isinstance(message, dict) or message.get("role") != "user":
-        return False
+        return None
     content = message.get("content")
     results = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] \
         if isinstance(content, list) else []
-    if not results or any(b.get("is_error") for b in results):
-        return False
+    if len(results) != 1 or results[0].get("is_error"):
+        return None
+    call = results[0].get("tool_use_id")
     result = obj.get("toolUseResult")
-    if not isinstance(result, dict) or result.get("interrupted"):
-        return False
+    if not isinstance(call, str) or not call or not isinstance(result, dict) or result.get("interrupted"):
+        return None
     asked = result.get("questions")
     if not isinstance(asked, list) or not asked or not all(
             isinstance(q, dict) and isinstance(q.get("question"), str) and q["question"].strip() for q in asked):
-        return False
+        return None
     answers = result.get("answers")
     texts = {q["question"] for q in asked}
-    return isinstance(answers, dict) and bool(answers) and all(
-        key in texts and _picked(value) for key, value in answers.items())
+    if isinstance(answers, dict) and answers and all(key in texts and _picked(v) for key, v in answers.items()):
+        return call
+    return None
 
 
 def _digest(handle, start: int, end: int) -> str:
@@ -156,7 +187,7 @@ def _scan(handle, start: int, cov: Coverage, lines: list) -> tuple[list[bytes], 
         if not raw.endswith(b"\n"):
             kept.append(raw)  # a line being written: read now, read again next time
             continue
-        if _maybe_user(raw):
+        if _kept(raw):
             lines.append([pos, len(raw)])
             kept.append(raw)
         pos += len(raw)
@@ -177,11 +208,11 @@ def _at(handle, entry: dict) -> tuple[list[bytes], dict] | None:
         for offset, length in copy["lines"]:
             handle.seek(offset)
             raw = handle.read(length)
-            if len(raw) != length or not raw.endswith(b"\n") or not _maybe_user(raw):
+            if len(raw) != length or not raw.endswith(b"\n") or not _kept(raw):
                 return None
             out.append(raw)
         return out, copy
-    except (KeyError, TypeError, ValueError, OSError):
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return None
 
 
@@ -204,7 +235,12 @@ def _lines_of(handle, entry: dict | None, cov: Coverage) -> tuple[list[bytes], d
 
 
 def _load_cache(cache: Path | None) -> dict:
-    data = read_json(cache, {}) if cache is not None else {}
+    """The cache's entries, or none: a missing, unreadable or broken cache is read past and left where it is (a pass
+    that keeps its work writes a new one over it; a dry run keeps nothing, so it changes nothing either)."""
+    try:
+        data = json.loads(cache.read_bytes().decode("utf-8")) if cache is not None else {}
+    except (OSError, ValueError):
+        return {}
     if not isinstance(data, dict) or data.get("v") != CACHE_VERSION or not isinstance(data.get("files"), dict):
         return {}
     return data["files"]
@@ -225,6 +261,8 @@ def read(projects: Path, since: float, now: float | None = None,
     seen: set[str] = set()
     tagged: set[tuple] = set()
     legacy: list[tuple] = []
+    asks: set[str] = set()  # ids of the question tool's calls on the agents' lines
+    picks: list[tuple[float, str]] = []  # (time, the call it answers)
     known = _load_cache(cache)
     remembered: dict = {}
 
@@ -245,14 +283,21 @@ def read(projects: Path, since: float, now: float | None = None,
     def judge(obj, path):
         """Count one line; returns how it is settled for good — MACHINE, UNKNOWN, "none" (counts nothing) — or None
         (a person's words, or a line decided once every file is read), with the version it shows writing turnOrigin."""
+        if obj.get("type") == "assistant":
+            calls = _asks(obj)
+            if not calls:
+                return "none", None
+            asks.update(calls)
+            return None, None  # read again every pass: the pick that answers it may come later
         if obj.get("type") != "user":
             return "none", None
-        if _pick(obj):
+        call = _pick(obj)
+        if call is not None:
             ts = _ts(obj.get("timestamp"))
             key = f"pick:{obj.get('uuid') or obj.get('timestamp')}"
             if ts is not None and since <= ts <= now + 86400 and key not in seen:
                 seen.add(key)
-                cov.acts.append(ts)
+                picks.append((ts, call))
             return None, None  # read again every pass, as a person's line is
         message = obj.get("message")
         if not isinstance(message, dict) or message.get("role") != "user":
@@ -308,7 +353,7 @@ def read(projects: Path, since: float, now: float | None = None,
         positions, entry["lines"] = entry["lines"], []
         for i, line in enumerate(lines):
             settled = None
-            for obj, is_last in records([line], _maybe_user):
+            for obj, is_last in records([line], _kept):
                 if obj is None:
                     if is_last:
                         cov.note("cut_last_line")
@@ -341,6 +386,7 @@ def read(projects: Path, since: float, now: float | None = None,
         else:
             cov.count(UNKNOWN)
     cov.messages = len(out)
+    cov.acts = sorted(ts for ts, call in picks if call in asks)  # a pick counts only as the answer to that tool's call
     if cache is not None and keep:
         try:
             write_private(cache, json.dumps({"v": CACHE_VERSION, "files": remembered}, separators=(",", ":")))

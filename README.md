@@ -346,9 +346,9 @@ and records its answer with `dreamem decide Q <answer> --verified "<what it chec
   the agent's about a fact holographic-memory keeps as your preference (category `user_pref`), read right before.
 - **An answer recorded as yours is checked the next night.** When it is recorded, dreamem cannot tell you from
   the agent (both run the same command). So the next pass looks for a message of yours in the 20 minutes before
-  each answer recorded as yours that reached memory — or your pick in a question the agent asked you (the buttons
-  of Claude Code's question tool, in the app and over Remote Control: their time, never their text); none → the
-  first question of the next review: "the answer
+  each answer recorded as yours that reached memory, or in the minute after it — or your pick in a question an
+  agent asked you (the buttons of Claude Code's question tool `AskUserQuestion`, in the app and over Remote
+  Control: their time, never their text), in any session; none → the first question of the next review: "the answer
   'yes' to Q3 on … was recorded as yours — was it?" **mine** closes it; **not-mine** undoes a change or a
   correction it made (`memory_revert`) and says when nothing can be undone (a confirmation, a merge). Not
   checked while the sessions were read only in part; an answer you gave where no session is read (voice, another

@@ -152,6 +152,39 @@ def test_a_broken_cache_is_read_past(world, tmp_path):
                                                               "lines": []}}}):
         cache.write_bytes(junk if isinstance(junk, bytes) else json.dumps(junk).encode())
         same(*both(world, cache))
+    size = path.stat().st_size
+    with path.open("rb") as handle:
+        marks = claude_code._marks(handle, size)  # the file as it is: only the line's length is broken
+    cache.write_text(json.dumps({"v": v, "files": {"C--work-shop/s1.jsonl": {"scanned": size, **marks,
+                                                                              "lines": [[0, 10 ** 30]]}}}))
+    same(*both(world, cache))
+
+
+def test_an_unreadable_cache_is_read_past(world, tmp_path, monkeypatch):
+    cache = tmp_path / "cache.json"
+    world.claude_file([world.claude_line(SECRET)])
+    cache.write_text("{}")
+    real = type(cache).read_bytes
+
+    def refuse(self):
+        if self == cache:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(type(cache), "read_bytes", refuse)
+    msgs, _ = claude_code.read(world.homes.claude_projects, time.time() - 30 * 86400, cache=cache)
+    assert [m.text for m in msgs] == [SECRET]
+
+
+def test_a_dry_run_leaves_a_broken_cache_where_it_is(world, tmp_path):
+    folder = tmp_path / "state"
+    folder.mkdir()
+    cache = folder / "cache.json"
+    world.claude_file([world.claude_line(SECRET)])
+    cache.write_bytes(b"{ not json")
+    msgs, _ = claude_code.read(world.homes.claude_projects, time.time() - 30 * 86400, cache=cache, keep=False)
+    assert [m.text for m in msgs] == [SECRET]
+    assert sorted(p.name for p in folder.iterdir()) == ["cache.json"] and cache.read_bytes() == b"{ not json"
 
 
 def test_the_cache_holds_no_words(world, tmp_path):
