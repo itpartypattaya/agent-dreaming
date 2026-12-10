@@ -1,6 +1,6 @@
 ---
 name: dream
-description: Go through last night's memory questions of agent-dreaming — duplicates to merge, facts that may be outdated or wrong, facts an agent stored that nobody confirmed, Claude Code memory notes nobody mentioned lately or that repeat what is kept, and the fact exchange with a Hermes agent (which facts may go to it, which of its facts may move into memory). Close yourself what a read-only check settles (versions, paths, configs, the state of code or a server, a duplicate that adds nothing), saying what you checked; put the rest to the person and apply each answer through the memory system's own tools (holographic-memory, MCP memory) or an edit of the Claude Code note; end with a short summary. Use when the person says "dream", "dreaming", "memory questions", "разбери сон", "вопросы по памяти", or when a session starts with a "Dreaming <date>" line that says how many memory questions wait and the person wants to go through them. Also to run the pass by hand ("сделай проход сейчас", "run dreaming now").
+description: Go through last night's memory questions of agent-dreaming — duplicates to merge, facts that may be outdated or wrong, facts an agent stored that nobody confirmed, Claude Code memory notes nobody mentioned lately or that repeat what is kept, and the fact bridge («мост») with a Hermes agent (which facts may go to it, which of its facts may move into memory). Close yourself what a read-only check settles (versions, paths, configs, the state of code or a server, a duplicate that adds nothing), saying what you checked; put the rest to the person and apply each answer through the memory system's own tools (holographic-memory, MCP memory) or an edit of the Claude Code note; end with a short summary. Use when the person says "dream", "dreaming", "memory questions", "разбери сон", "вопросы по памяти", or when a session starts with a "Dreaming <date>" line that says how many memory questions wait and the person wants to go through them. Also to run the pass by hand ("сделай проход сейчас", "run dreaming now").
 ---
 
 # Dreaming: the review
@@ -83,9 +83,9 @@ carry out exactly their answers, then tell them in a few lines what was done.
      `memory_add` call, `dreamem applied Q --fact-id <id it returned>`) / **no** (asked again in a month at the
      earliest) / **never** / **not-a-fact** (you turned it down — not shown to the person) / **already-stored**
      (`memory_search` found it). Leave the rest open: they come back another night.
-   - `exchange` — holographic-memory's fact exchange with a Hermes agent (the pair is named in the question):
+   - `exchange` — holographic-memory's fact bridge («мост») with a Hermes agent (the pair is named in the question):
      `send` facts of the person's memory wait for their decision whether they may go to the agent, `move` facts the
-     agent sent wait for whether they may move from the exchange's inbox into memory. **Only the person decides**:
+     agent sent wait for whether they may move from the bridge's inbox into memory. **Only the person decides**:
      never answer a batch yourself, never carry an answer over to another batch, and approving is not saying a fact
      is true. For each count above 0: `holomem bridge show <pair> --purpose send` (or `move`) prints one batch, at
      most 10 facts of one topic, as JSON. When it has `notice`, first tell the person in their language that the

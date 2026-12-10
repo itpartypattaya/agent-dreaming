@@ -21,7 +21,7 @@ SECTION_TITLE = {
     "note_decay": "a Claude Code memory note nobody mentioned lately — still relevant?",
     "note_duplicate": "a Claude Code memory note says what is already kept — drop it?",
     "new_candidate": "something the person said that memory may not hold — a new fact?",
-    "exchange": "the fact exchange with the Hermes agent waits for the person's decisions",
+    "exchange": "the fact bridge with the Hermes agent waits for the person's decisions",
 }
 
 
@@ -177,7 +177,7 @@ def summary_line(entries: dict) -> str | None:
     for name, keys in (("recorded answer", ("unbacked",)), ("duplicate", ("duplicate", "external_duplicate")),
                        ("fact", ("conflict", "outcome", "fact_decay", "review", "new_fact", "promotion", "confirm", "trust_feedback")),
                        ("note", ("note_decay", "note_duplicate")), ("possible new fact", ("new_candidate",)),
-                       ("fact exchange", ("exchange",))):
+                       ("fact bridge", ("exchange",))):
         n = sum(kinds.get(k, 0) for k in keys)
         if n:
             parts.append(f"{n} {name}{'s' if n != 1 else ''}")
