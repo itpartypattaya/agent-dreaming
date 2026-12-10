@@ -1,0 +1,145 @@
+"""The fact exchange with a Hermes agent (holographic-memory's fact bridge, ``holomem bridge``).
+
+Requirements, in the user's words:
+- when a pair of the exchange is set up and facts wait for the person's decision, the night asks about them — even a
+  night with nothing else to ask (T-APR-10);
+- the night only counts them, through holomem's own command: nothing of the facts — no text, no address, no
+  fingerprint — lands in ~/.dreaming (5.1, 14);
+- without a pair the night says nothing about it and runs nothing;
+- when holomem cannot be run or fails, the night still runs and carries one alert with a code, never what the command
+  printed;
+- only the person closes the question; the agent cannot answer it on its own check.
+"""
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from dreamem import bridge, hooks, questions, review, run
+
+ADDRESS = "0123456789abcdef0123456789abcdef:12"
+FINGERPRINT = "f1:9a8b7c6d5e4f"
+MARKER = "Marker 7g7g: the spare key hangs in the shed."  # what a broken holomem might print: never kept
+
+
+def fake_holomem(world, *, exit_code=0, stdout=None) -> Path:
+    """A holomem that logs its arguments and prints *stdout* (default: counts and one batch of addresses)."""
+    stdout = stdout if stdout is not None else json.dumps({
+        "pair": "p1", "send": {"pending": 3, "batches": [{"store": "global", "topic": "entity",
+                                                           "items": [[1, ADDRESS, FINGERPRINT]]}]},
+        "move": {"pending": 1, "held": 2, "batches": [], "note": MARKER}})
+    script = world.root / "fake-holomem.py"
+    log = world.root / "fake-holomem.log"
+    script.write_text(
+        "import json, sys\n"
+        f"open({str(log)!r}, 'a', encoding='utf-8').write(json.dumps(sys.argv[1:]) + '\\n')\n"
+        f"sys.stdout.write({stdout!r})\n"
+        f"sys.exit({exit_code})\n", encoding="utf-8")
+    world.homes.dreaming.mkdir(parents=True, exist_ok=True)
+    world.homes.config.write_text(f"[bridge]\nholomem = ['{sys.executable}', '{script}']\n", encoding="utf-8")
+    return log
+
+
+def pair(world, name="p1"):
+    folder = world.homes.holomem / "bridge" / name
+    folder.mkdir(parents=True)
+    (folder / "journal.db").write_bytes(b"")
+    return folder
+
+
+def calls(log: Path) -> list[list[str]]:
+    return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+
+
+def night(world) -> dict:
+    assert run.run(world.homes, out=io.StringIO()) == 0
+    return world.questions()
+
+
+def exchange(doc) -> list[dict]:
+    return [q for q in doc["questions"] if q["section"] == "exchange"]
+
+
+def test_t_apr_10_a_night_with_only_facts_waiting_for_the_exchange_asks(world):
+    log = fake_holomem(world)
+    pair(world)
+    doc = night(world)
+    assert calls(log) == [["bridge", "candidates", "p1", "--json"]]
+    (q,) = exchange(doc)
+    assert (q["pair"], q["send"], q["move"], q["status"]) == ("p1", 3, 1, questions.GENERATED)
+    assert [x["section"] for x in doc["questions"]] == ["exchange"], "nothing else to ask tonight"
+    summary = json.loads(world.homes.summary.read_text(encoding="utf-8"))
+    assert summary["profiles"]["global"]["open"] == 1 and summary["profiles"]["global"]["sections"] == {"exchange": 1}
+    out = io.StringIO()
+    hooks.session_start(world.homes, "claude-code", out=out)
+    assert "1 memory question" in out.getvalue() and "1 fact exchange" in out.getvalue()
+    printed = []
+    review.show(world.homes, out=printed.append)
+    assert any("pair p1: 3 fact(s) of memory may go to the Hermes agent, 1 fact(s) it sent" in p and "done, later" in p
+               for p in printed)
+
+
+def test_the_night_keeps_counts_only(world):
+    fake_holomem(world)
+    pair(world)
+    night(world)
+    review.show(world.homes, out=lambda _line: None)
+    kept = world.our_bytes()
+    for needle in (ADDRESS, FINGERPRINT, MARKER, ADDRESS.split(":")[0]):
+        assert needle.encode("utf-8") not in kept
+
+
+def test_without_a_pair_nothing_runs_and_nothing_is_said(world, monkeypatch):
+    log = fake_holomem(world)
+    (world.homes.holomem / "bridge" / "half").mkdir(parents=True)  # a folder with no journal is no pair
+    doc = night(world)
+    assert calls(log) == [] and exchange(doc) == [] and not doc["alerts"]
+    world.homes.config.unlink()
+    monkeypatch.setattr(bridge.shutil, "which", lambda _name: None)  # no holomem at all: still silent
+    doc = night(world)
+    assert exchange(doc) == [] and not doc["alerts"]
+
+
+def test_nothing_waiting_asks_nothing(world):
+    fake_holomem(world, stdout=json.dumps({"pair": "p1", "send": {"pending": 0, "batches": []},
+                                           "move": {"pending": 0, "held": 4, "batches": []}}))
+    pair(world)
+    doc = night(world)
+    assert exchange(doc) == [] and not doc["alerts"]
+
+
+@pytest.mark.parametrize("exit_code, stdout, code", [
+    (2, "pair p1: wrong_store\n", "wrong_store"),
+    (3, MARKER + "\n", "exit_3"),
+    (0, MARKER, "bad_output"),
+    (0, json.dumps({"send": {"pending": "3"}, "move": {"pending": 1}}), "bad_output"),
+])
+def test_a_failing_holomem_gives_one_alert_with_a_code(world, exit_code, stdout, code):
+    fake_holomem(world, exit_code=exit_code, stdout=stdout)
+    pair(world, "p1")
+    pair(world, "p2")
+    doc = night(world)
+    alerts = [a for a in doc["alerts"] if a["kind"] == "exchange_unavailable"]
+    assert len(alerts) == 1 and alerts[0]["code"] == code and "p1, p2" in alerts[0]["message"]
+    assert exchange(doc) == []
+    assert "last_success" in json.loads(world.homes.summary.read_text(encoding="utf-8")), "the night still counts"
+    assert MARKER.encode("utf-8") not in world.our_bytes()
+
+
+def test_holomem_not_found_is_one_alert(world, monkeypatch):
+    monkeypatch.setattr(bridge.shutil, "which", lambda _name: None)
+    pair(world)
+    doc = night(world)
+    assert [(a["kind"], a["code"]) for a in doc["alerts"]] == [("exchange_unavailable", "holomem_not_found")]
+
+
+def test_only_the_person_closes_the_exchange_question(world):
+    fake_holomem(world)
+    pair(world)
+    doc = night(world)
+    (q,) = exchange(doc)
+    with pytest.raises(ValueError):
+        questions.decide(dict(q), "done", by_agent="checked the inbox")
+    assert questions.decide(q, "done") == {} and q["status"] == questions.DECIDED and q["by"] == questions.PERSON

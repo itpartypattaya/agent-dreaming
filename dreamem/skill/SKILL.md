@@ -1,6 +1,6 @@
 ---
 name: dream
-description: Go through last night's memory questions of agent-dreaming — duplicates to merge, facts that may be outdated or wrong, facts an agent stored that nobody confirmed, Claude Code memory notes nobody mentioned lately or that repeat what is kept. Close yourself what a read-only check settles (versions, paths, configs, the state of code or a server, a duplicate that adds nothing), saying what you checked; put the rest to the person and apply each answer through the memory system's own tools (holographic-memory, MCP memory) or an edit of the Claude Code note; end with a short summary. Use when the person says "dream", "dreaming", "memory questions", "разбери сон", "вопросы по памяти", or when a session starts with a "Dreaming <date>" line that says how many memory questions wait and the person wants to go through them. Also to run the pass by hand ("сделай проход сейчас", "run dreaming now").
+description: Go through last night's memory questions of agent-dreaming — duplicates to merge, facts that may be outdated or wrong, facts an agent stored that nobody confirmed, Claude Code memory notes nobody mentioned lately or that repeat what is kept, and the fact exchange with a Hermes agent (which facts may go to it, which of its facts may move into memory). Close yourself what a read-only check settles (versions, paths, configs, the state of code or a server, a duplicate that adds nothing), saying what you checked; put the rest to the person and apply each answer through the memory system's own tools (holographic-memory, MCP memory) or an edit of the Claude Code note; end with a short summary. Use when the person says "dream", "dreaming", "memory questions", "разбери сон", "вопросы по памяти", or when a session starts with a "Dreaming <date>" line that says how many memory questions wait and the person wants to go through them. Also to run the pass by hand ("сделай проход сейчас", "run dreaming now").
 ---
 
 # Dreaming: the review
@@ -83,6 +83,19 @@ carry out exactly their answers, then tell them in a few lines what was done.
      `memory_add` call, `dreamem applied Q --fact-id <id it returned>`) / **no** (asked again in a month at the
      earliest) / **never** / **not-a-fact** (you turned it down — not shown to the person) / **already-stored**
      (`memory_search` found it). Leave the rest open: they come back another night.
+   - `exchange` — holographic-memory's fact exchange with a Hermes agent (the pair is named in the question):
+     `send` facts of the person's memory wait for their decision whether they may go to the agent, `move` facts the
+     agent sent wait for whether they may move from the exchange's inbox into memory. **Only the person decides**:
+     never answer a batch yourself, never carry an answer over to another batch, and approving is not saying a fact
+     is true. For each count above 0: `holomem bridge show <pair> --purpose send` (or `move`) prints one batch, at
+     most 10 facts of one topic, as JSON. When it has `notice`, first tell the person in their language that the
+     texts now enter this session's model and history. Show every `text` whole with its number `n` and the topic,
+     then ask: all, all but some numbers, none, or never such facts (this topic). Record exactly their answer:
+     `holomem bridge resolve <pair> <batch_id> all` | `all_but 2 5` | `none` | `never entity "<topic name>"` |
+     `never category`. A fact it reports `changed_since_approval` was edited since it was shown and comes back in a
+     later batch; `gone` ones left memory. Each batch counts as one question; `show` again while it gives a batch
+     and the person wants to go on. Then **done** (or **later**). Nothing is sent or moved until the next `holomem
+     bridge sync`. `holomem` not found: say so and leave it `later`.
    - any: **later**.
 3. Record the answer with the question's id exactly as `dreamem show` printed it (`Q3-7f2a`: the tag is the night's,
    so an answer never lands on a question of a newer night): `dreamem decide Q3-7f2a <answer> [--text "..."]`. A
@@ -154,7 +167,8 @@ can be made — tell the person the store is not connected here and leave the qu
 ## Commands
 
 `dreamem show` · `dreamem decide <Q> <answer> [--text T] [--verified V]` · `dreamem verify <Q>` · `dreamem applied <Q>` · `dreamem failed <Q> --reason R` ·
-`dreamem undo <Q>` · `dreamem list` · `dreamem run` · `dreamem status` · `dreamem forget-sweep` (after a `memory_forget`:
+`dreamem undo <Q>` · `dreamem list` · `dreamem run` · `holomem bridge show <pair> [--purpose move]` ·
+`holomem bridge resolve <pair> <batch_id> <answer>` · `dreamem status` · `dreamem forget-sweep` (after a `memory_forget`:
 removes the fact from the dream's own copies) · `dreamem config time HH:MM|any` (when the pass runs; the person's
 choice, never yours). With several profiles (per-project stores) add `--profile <name>` when
 a command asks for it.

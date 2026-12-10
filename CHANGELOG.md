@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The fact exchange with a Hermes agent (holographic-memory's fact bridge, phase F5): when a pair is set up, the
+  night counts the facts waiting for the person's decision — which may go to the agent, which of the agent's may move
+  from the inbox into memory — through `holomem bridge candidates` and asks about them as one `exchange` question per
+  pair, even on a night with nothing else to ask. Counts and the pair's name only are kept. The review shows each batch
+  with `holomem bridge show` and records the person's answer with `holomem bridge resolve`; the agent never answers it
+  itself. Without a pair nothing runs and nothing is said; when holomem cannot be run or fails, one alert with a code.
+  `[bridge] holomem = [...]` in the settings runs holomem when it is not on PATH.
+
 ## 0.9.4 — 2026-12-02
 
 An answer the person picked in the agent's question is theirs (Anton, 02.12: the review of 01.12 opened with four

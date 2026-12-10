@@ -38,7 +38,7 @@ CLOSED = (DECIDED, APPLIED)
 
 # Asked first: what may be wrong in memory now, then what may be missing, then the notes.
 ORDER = ("unbacked", "duplicate", "external_duplicate", "conflict", "outcome", "fact_decay", "review", "new_fact", "promotion", "confirm", "trust_feedback",
-         "note_duplicate", "note_decay", "new_candidate")
+         "note_duplicate", "note_decay", "new_candidate", "exchange")
 NOTE_KEYS = ("id", "project", "path", "name", "sha256")
 BUCKET = {"duplicate": "duplicate_pairs", "conflict": "conflicts", "fact_decay": "fact_decays", "review": "promotions",
           "new_fact": "new_facts", "promotion": "promotions", "confirm": "confirm", "trust_feedback": "trust_feedback"}
@@ -130,7 +130,8 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
           answered: set | None = None, rejected: set | None = None,
           candidates: list[dict] | None = None, provider=None, note_pairs: list[dict] | None = None,
           notes: list | None = None, external_pairs: list[dict] | None = None,
-          checked: set | None = None, unbacked: list[dict] | None = None) -> tuple[list[dict], dict]:
+          checked: set | None = None, unbacked: list[dict] | None = None,
+          exchange: list[dict] | None = None) -> tuple[list[dict], dict]:
     # Question ids carry the night: an answer meant for "Q1" of one night never lands on "Q1" of the next. The tag is
     # the caller's (unique per published night; two nights may share a `generated_at` second).
     night = night_tag or hashlib.sha1(str(result.get("generated_at") or "").encode("utf-8")).hexdigest()[:4]
@@ -252,6 +253,9 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
     for item in candidates or []:  # references and digests only: the review reads the words again
         qs.append({"section": "new_candidate", "bucket": None, "seen_key": None, "ref": item["ref"],
                    "clause": item["clause"], "days": item["days"], "store": store})
+    for item in exchange or []:  # counts and the pair's name only: the review shows the facts with holomem
+        qs.append({"section": "exchange", "bucket": None, "seen_key": None, "pair": item["pair"],
+                   "send": item["send"], "move": item["move"]})
     qs.sort(key=lambda q: ORDER.index(q["section"]))
     # One question about a fact a night: the engine may offer a fact both as "people keep saying it" and as "said again
     # on different days". The first by ORDER is asked; the other waits (deferred: it comes back if not answered).
@@ -263,8 +267,8 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
         if q["section"] not in ("note_decay", "note_duplicate"):
             q["provider"] = provider.name
         q["answer"] = None
-        if q["section"] == "new_candidate":
-            q["status"] = GENERATED  # outside max_questions: the agent asks about one at most
+        if q["section"] in ("new_candidate", "exchange"):
+            q["status"] = GENERATED  # outside max_questions: one candidate is asked at most; an exchange is one pair's
             continue
         fid = q.get("fact_id") if q["section"] != "unbacked" else None  # it holds no other question back
         if fid is not None and fid in first_of:
@@ -519,6 +523,9 @@ def _not_mine(q: dict, text: str | None):
 
 
 UNBACKED = {"mine": NOTHING, "not-mine": _not_mine}  # only the person answers (not in AGENT_ANSWERS)
+# The fact exchange (``bridge``): the person's answers are recorded by `holomem bridge resolve`, batch by batch, in the
+# review; this question closes when they went through what they wanted to. Only the person (not in AGENT_ANSWERS).
+EXCHANGE = {"done": NOTHING}
 
 
 def unbacked_answers(previous: dict | None, times: list[float], sessions_complete: bool) -> tuple[list[dict], int]:
@@ -599,6 +606,8 @@ def find(doc: dict, qid: str) -> dict:
 def answers(q: dict) -> dict:
     if q.get("section") == "unbacked":
         return UNBACKED
+    if q.get("section") == "exchange":
+        return EXCHANGE
     """{answer: action} a question takes: what its store can carry out (``later`` is always taken too)."""
     return providers.for_question(q).answers(q["section"])
 
@@ -620,7 +629,7 @@ def decide(q: dict, answer: str, text: str | None = None, by_agent: str | None =
         q["status"], q["answer"] = SHOWN, None
         return {}
     writer = providers.for_question(q)
-    table = UNBACKED if q.get("section") == "unbacked" else writer.answers(q["section"])
+    table = {"unbacked": UNBACKED, "exchange": EXCHANGE}.get(q.get("section")) or writer.answers(q["section"])
     if answer not in table:
         raise ValueError(f"{q['qid']} ({q['section']}) takes: {', '.join([*table, LATER])}")
     if q.get("status") in CLOSED:

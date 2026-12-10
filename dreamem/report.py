@@ -21,6 +21,7 @@ SECTION_TITLE = {
     "note_decay": "a Claude Code memory note nobody mentioned lately — still relevant?",
     "note_duplicate": "a Claude Code memory note says what is already kept — drop it?",
     "new_candidate": "something the person said that memory may not hold — a new fact?",
+    "exchange": "the fact exchange with the Hermes agent waits for the person's decisions",
 }
 
 
@@ -50,6 +51,9 @@ def question_text(q: dict) -> str:
         fact = f", fact #{q['fact_id']}" if q.get("fact_id") is not None else ""
         return (f"{q['qid']} the answer '{a.get('answer')}' to {a.get('qid')} ({a.get('section')}{fact}) on "
                 f"{local_time(a.get('decided_at'))} — {SECTION_TITLE[s]}")
+    if s == "exchange":  # counts only: the review shows the facts with `holomem bridge show`
+        return (f"{q['qid']} pair {q['pair']}: {q.get('send', 0)} fact(s) of memory may go to the Hermes agent, "
+                f"{q.get('move', 0)} fact(s) it sent may move into memory — {SECTION_TITLE[s]}")
     if s == "new_candidate":  # no words here: the review reads the clause again from the session file
         return f"{q['qid']} said on {q.get('days', 1)} day(s) — {SECTION_TITLE[s]} (shown in the review)"
     if s == "note_duplicate":
@@ -172,7 +176,8 @@ def summary_line(entries: dict) -> str | None:
     parts = []
     for name, keys in (("recorded answer", ("unbacked",)), ("duplicate", ("duplicate", "external_duplicate")),
                        ("fact", ("conflict", "outcome", "fact_decay", "review", "new_fact", "promotion", "confirm", "trust_feedback")),
-                       ("note", ("note_decay", "note_duplicate")), ("possible new fact", ("new_candidate",))):
+                       ("note", ("note_decay", "note_duplicate")), ("possible new fact", ("new_candidate",)),
+                       ("fact exchange", ("exchange",))):
         n = sum(kinds.get(k, 0) for k in keys)
         if n:
             parts.append(f"{n} {name}{'s' if n != 1 else ''}")
