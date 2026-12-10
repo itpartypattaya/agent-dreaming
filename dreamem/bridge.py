@@ -78,7 +78,7 @@ def count(homes: Homes, settings: dict) -> tuple[list[dict], dict | None]:
         return [], None
     cmd = command(settings)
     if cmd is None:
-        return [], _alert("holomem_not_found", names)
+        return [], _alert({name: "holomem_not_found" for name in names})
     found, failed = [], {}
     for name in names:
         counts, code = _ask(cmd, homes, name)
@@ -86,12 +86,12 @@ def count(homes: Homes, settings: dict) -> tuple[list[dict], dict | None]:
             failed[name] = code
         elif counts["send"] or counts["move"]:
             found.append({"pair": name, **counts})
-    if not failed:
-        return found, None
-    return found, _alert(next(iter(failed.values())), list(failed))
+    return found, (_alert(failed) if failed else None)
 
 
-def _alert(code: str, names: list[str]) -> dict:
-    return {"kind": "exchange_unavailable", "code": code,
-            "message": f"holomem bridge candidates failed ({code}) for pair(s) {', '.join(names)}: their facts waiting "
-                       "for a decision were not counted tonight. `holomem bridge candidates <pair>` shows why."}
+def _alert(failed: dict[str, str]) -> dict:
+    """One alert for the night, each failed pair with its own code."""
+    listed = ", ".join(f"{name} ({code})" for name, code in failed.items())
+    return {"kind": "exchange_unavailable", "code": next(iter(failed.values())), "pairs": dict(failed),
+            "message": f"holomem bridge candidates failed for pair(s) {listed}: their facts waiting for a decision "
+                       "were not counted tonight. `holomem bridge candidates <pair>` shows why."}

@@ -122,10 +122,31 @@ def test_a_failing_holomem_gives_one_alert_with_a_code(world, exit_code, stdout,
     pair(world, "p2")
     doc = night(world)
     alerts = [a for a in doc["alerts"] if a["kind"] == "exchange_unavailable"]
-    assert len(alerts) == 1 and alerts[0]["code"] == code and "p1, p2" in alerts[0]["message"]
+    assert len(alerts) == 1 and alerts[0]["code"] == code and f"p1 ({code}), p2 ({code})" in alerts[0]["message"]
     assert exchange(doc) == []
     assert "last_success" in json.loads(world.homes.summary.read_text(encoding="utf-8")), "the night still counts"
     assert MARKER.encode("utf-8") not in world.our_bytes()
+
+
+def test_each_failed_pair_is_named_with_its_own_code(world):
+    script = fake_holomem(world)  # p1 answers, p2 is refused, p3 prints nothing usable
+    world.root.joinpath("fake-holomem.py").write_text(chr(10).join([
+        "import sys",
+        "pair = sys.argv[3]",
+        "if pair == 'p2':",
+        "    sys.stdout.write('pair p2: wrong_store' + chr(10))",
+        "    sys.exit(2)",
+        "if pair == 'p3':",
+        "    sys.exit(5)",
+        "sys.stdout.write('{\"send\": {\"pending\": 1}, \"move\": {\"pending\": 0}}')", ""]), encoding="utf-8")
+    assert script
+    for name in ("p1", "p2", "p3"):
+        pair(world, name)
+    doc = night(world)
+    (alert,) = [a for a in doc["alerts"] if a["kind"] == "exchange_unavailable"]
+    assert alert["pairs"] == {"p2": "wrong_store", "p3": "exit_5"}
+    assert "p2 (wrong_store), p3 (exit_5)" in alert["message"]
+    assert [q["pair"] for q in exchange(doc)] == ["p1"]
 
 
 def test_holomem_not_found_is_one_alert(world, monkeypatch):
