@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 — 2026-12-10
 
 - The fact exchange with a Hermes agent (holographic-memory's fact bridge, phase F5): when a pair is set up, the
   night counts the facts waiting for the person's decision — which may go to the agent, which of the agent's may move
