@@ -14,7 +14,7 @@ connections: the pass is a local program that reads files and writes a report.
   reader of a database in WAL mode; the database itself is never written), its outcome journal included when it is
   on: which facts an answer used and the agent's report on how it went.
 - The reference MCP `memory` server's JSONL file, when the CLIs' MCP config names it or you do (read only).
-- holographic-memory's fact exchange with a Hermes agent, only when a pair of it is set up
+- holographic-memory's fact bridge with a Hermes agent, only when a pair of it is set up
   (`~/.holographic/bridge/<pair>/journal.db`): the pass runs holomem's own read-only `holomem bridge candidates <pair>
   --json` (stdin closed) and keeps two numbers per pair — how many facts wait for your decision to go to the agent,
   how many of its facts wait to move into your memory. No text, address or fingerprint of a fact is kept. The texts

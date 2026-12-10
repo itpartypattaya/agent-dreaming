@@ -74,7 +74,7 @@ def test_t_apr_10_a_night_with_only_facts_waiting_for_the_exchange_asks(world):
     assert summary["profiles"]["global"]["open"] == 1 and summary["profiles"]["global"]["sections"] == {"exchange": 1}
     out = io.StringIO()
     hooks.session_start(world.homes, "claude-code", out=out)
-    assert "1 memory question" in out.getvalue() and "1 fact exchange" in out.getvalue()
+    assert "1 memory question" in out.getvalue() and "1 fact bridge" in out.getvalue()
     printed = []
     review.show(world.homes, out=printed.append)
     assert any("pair p1: 3 fact(s) of memory may go to the Hermes agent, 1 fact(s) it sent" in p and "done, later" in p

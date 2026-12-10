@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1 — 2026-12-10
+
+- The bridge is called a bridge to the person too: the report and the review say "fact bridge" («мост»), as
+  holographic-memory and the Hermes plugin do, instead of "fact exchange". The question's internal key stays
+  `exchange`, so questions already stored keep working.
+
 ## 0.10.0 — 2026-12-10
 
 - The fact exchange with a Hermes agent (holographic-memory's fact bridge, phase F5): when a pair is set up, the
