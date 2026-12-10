@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
 
-from . import candidates, config, engineapi, notes, providers, questions, report, screen
+from . import bridge, candidates, config, engineapi, notes, providers, questions, report, screen
 from .engineapi import engine_config, run_night
 from .engineapi import forget_sweep as engine_forget_sweep
 from .fsutil import read_json, remove_partials, write_json, write_private
@@ -281,11 +281,14 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
                                   answered=questions.outcomes_answered(state_dir),
                                   rejected=set(rejected) if isinstance(rejected, dict) else set(), candidates=offered,
                                   provider=prov, note_pairs=pairs, notes=auto, external_pairs=external_pairs,
-                                  checked=questions.agent_checked(state_dir), unbacked=audit)
+                                  checked=questions.agent_checked(state_dir), unbacked=audit,
+                                  exchange=data.get("exchange") if profile.name == data.get("exchange_profile") else None)
     if audit_held:
         skipped["unbacked:coverage"] = audit_held
     alerts = [a for a in result.get("alerts") or []
               if coverage_ok or a.get("kind") not in ("memory_loss", "entry_truncated", "probe_missing")]
+    if profile.name == data.get("exchange_profile") and data.get("exchange_alert"):
+        alerts.append(data["exchange_alert"])
     if external_budget:
         alerts.append({"kind": "duplicates_budget", "message": "MCP memory duplicate search exceeded its pair budget; "
                        "no duplicates were proposed this night."})
@@ -328,7 +331,12 @@ def run(homes: Homes, *, if_due: bool = False, dry_run: bool = False, only: list
         summary = read_json(homes.summary, {}) or {}
         entries = dict(summary.get("profiles") or {})
         failed = 0
-        for profile in config.profiles(homes, settings):
+        profiles = config.profiles(homes, settings)
+        # The fact exchange belongs to holographic-memory's home, not to a store: its question goes to the first
+        # profile of holographic-memory (global, notes or default). Without a pair: nothing is run, nothing said.
+        data["exchange"], data["exchange_alert"] = bridge.count(homes, settings)
+        data["exchange_profile"] = next((p.name for p in profiles if p.provider == providers.DEFAULT), None)
+        for profile in profiles:
             if only and profile.name not in only:
                 continue
             real = homes.profile(profile.name)

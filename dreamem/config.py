@@ -45,6 +45,9 @@ DEFAULTS = {
     # When the night's pass runs: "HH:MM" local time — the first session after it; "any" — the first session of each
     # day; "" — not chosen yet (as "any", and the agent asks the person once).
     "dream_time": "",
+    # holographic-memory's fact bridge with a Hermes agent (``bridge``): [bridge] holomem = ["…", …] — how to run
+    # holomem when it is not on PATH.
+    "bridge": {},
 }
 ANY_TIME = "any"
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]")
