@@ -164,3 +164,13 @@ def test_only_the_person_closes_the_exchange_question(world):
     with pytest.raises(ValueError):
         questions.decide(dict(q), "done", by_agent="checked the inbox")
     assert questions.decide(q, "done") == {} and q["status"] == questions.DECIDED and q["by"] == questions.PERSON
+
+
+def test_the_skill_has_the_agent_pick_first_and_ask_once():
+    """Anton, 10.12 and 12.12.2026: at the bridge the agent keeps technical and unimportant facts back itself and asks
+    one question for the rest, never batch after batch of ten (holomem bridge revision 5)."""
+    text = (Path(__file__).resolve().parents[1] / "dreamem" / "skill" / "SKILL.md").read_text(encoding="utf-8")
+    step = text[text.index("   - `exchange`"):text.index("   - any: **later**")]
+    assert "holomem bridge exclude <pair> <batch_id>" in step and "never sends" in step
+    assert "ONE question" in step and "already_decided" in step and "holomem bridge undo" in step
+    assert "at\n     most 10 facts" not in step and "most 10 facts of one topic" not in step
