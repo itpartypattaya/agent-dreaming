@@ -6,6 +6,11 @@
   fact (up to 50, each with its topic), the session keeps technical and unimportant ones back with
   `holomem bridge exclude` (it never sends or moves anything), shows what is left and asks one question;
   `already_decided` and `holomem bridge undo` are explained. Needs holographic-memory 0.16.0.
+- Guards of the person's answer (Fable 5.2 review): `undo` with exactly the numbers they want back (without numbers
+  it returns everything kept back); "never such" leaves the rest of the batch for a new question, never the same
+  answer; once they answered nothing more is kept back; the session says how many it kept back and shows those on
+  request; for `move` into this memory technical facts are kept, only duplicates, transient and outdated ones are
+  held back; `already_sent` facts stay the person's; an older holomem is asked to be updated.
 
 ## 0.10.1 — 2026-12-10
 

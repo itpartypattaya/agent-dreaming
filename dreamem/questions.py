@@ -523,8 +523,9 @@ def _not_mine(q: dict, text: str | None):
 
 
 UNBACKED = {"mine": NOTHING, "not-mine": _not_mine}  # only the person answers (not in AGENT_ANSWERS)
-# The fact exchange (``bridge``): the person's answers are recorded by `holomem bridge resolve`, batch by batch, in the
-# review; this question closes when they went through what they wanted to. Only the person (not in AGENT_ANSWERS).
+# The fact bridge («мост», ``exchange``): the session keeps the unimportant back and the person's one answer per shown
+# batch is recorded by `holomem bridge resolve` in the review; this question closes when they went through what they
+# wanted to. Only the person (not in AGENT_ANSWERS).
 EXCHANGE = {"done": NOTHING}
 
 

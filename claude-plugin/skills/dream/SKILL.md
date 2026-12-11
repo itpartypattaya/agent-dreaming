@@ -88,19 +88,27 @@ carry out exactly their answers, then tell them in a few lines what was done.
      agent sent wait for whether they may move from the bridge's inbox into memory. **Only the person decides**:
      never answer a batch yourself, never carry an answer over to another batch, and approving is not saying a fact
      is true. For each count above 0: `holomem bridge show <pair> --purpose send` (or `move`) prints one batch of
-     every waiting fact, up to 50, each with its `topic`, as JSON. When it has `notice`, first tell the person in
-     their language that the texts now enter this session's model and history. **Pick first, yourself:** keep back
-     the facts not worth their time — technical ones about tools, code, servers and setups, transient, outdated,
-     duplicates — with `holomem bridge exclude <pair> <batch_id> N…` (it never sends or moves anything; say in one
-     line how many you kept back and of what kind). Show what is `left` whole with its number `n` and topic, then
-     ask ONE question for all of it: all, all but some numbers, none, or never such facts (name the topic). Record
-     exactly their answer: `holomem bridge resolve <pair> <batch_id> all` | `all_but 2 5` | `none` |
-     `never entity "<name>"` | `never category "<category>"`; what you kept back comes back as `already_decided`.
-     They want one you kept back after all: `holomem bridge undo <pair> <batch_id>`, then their answer. A fact it
-     reports `changed_since_approval` was edited since it was shown and comes back later; `gone` ones left memory.
-     The batch counts as one question; `show` again only while it gives a batch and the person wants to go on. Then
-     **done** (or **later**). Nothing is sent or moved until the next `holomem bridge sync`. `holomem` not found:
-     say so and leave it `later`.
+     every waiting fact, up to 50, each with its `topic`, as JSON. No `keep_back_with` in it (holomem older than
+     0.16.0): ask the person to update holographic-memory and leave it `later`. When it has `notice`, first tell the
+     person in their language that the texts now enter this session's model and history. **Pick first, yourself,
+     before you ask:** keep back what is not worth their time with `holomem bridge exclude <pair> <batch_id> N…` (it
+     never sends or moves anything). For `send` (to the agent): technical facts about tools, code, servers and
+     setups, transient, outdated, duplicates. For `move` (into this memory): only duplicates of what memory already
+     holds, transient and outdated ones — technical facts are useful here. Facts it answers `already_sent` were sent
+     before and changed since: they stay the person's. Say in one line how many you kept back and of what kind;
+     show those texts if they ask. Everything kept back (`left` empty): say so, do not `resolve`, **done** only on
+     their word. Then show what is `left` whole with its number `n` and topic and ask ONE question for all of it:
+     all, all but some numbers, none, or never such facts (name the topic). Once they answered, keep nothing more
+     back. Record exactly their answer: `holomem bridge resolve <pair> <batch_id> all` | `all_but 2 5` | `none` |
+     `never entity "<name>"` | `never category "<category>"` (`entity` or `category` as the fact's `topic.kind`);
+     what you kept back comes back as `already_decided`. "Never such" closes the batch with the rest undecided:
+     `show` again and ask again about what is left — never carry their answer over. They want some you kept back
+     after all: before their answer, `holomem bridge undo <pair> <batch_id> N…` with exactly those numbers (without
+     numbers it returns everything kept back), then their answer; after it, `undo` returns the batch's exclusions,
+     theirs too, to wait for a later `show`. A fact it reports `changed_since_approval` was edited since it was shown
+     and comes back later; `gone` ones left memory. The batch counts as one question; `show` again only while it
+     gives a batch and the person wants to go on. Then **done** (or **later**). Nothing is sent or moved until the
+     next `holomem bridge sync`. `holomem` not found: say so and leave it `later`.
    - any: **later**.
 3. Record the answer with the question's id exactly as `dreamem show` printed it (`Q3-7f2a`: the tag is the night's,
    so an answer never lands on a question of a newer night): `dreamem decide Q3-7f2a <answer> [--text "..."]`. A
@@ -172,7 +180,7 @@ can be made — tell the person the store is not connected here and leave the qu
 ## Commands
 
 `dreamem show` · `dreamem decide <Q> <answer> [--text T] [--verified V]` · `dreamem verify <Q>` · `dreamem applied <Q>` · `dreamem failed <Q> --reason R` ·
-`dreamem undo <Q>` · `dreamem list` · `dreamem run` · `holomem bridge show <pair> [--purpose move]` · `holomem bridge exclude <pair> <batch_id> N…` ·
+`dreamem undo <Q>` · `dreamem list` · `dreamem run` · `holomem bridge show <pair> [--purpose move]` · `holomem bridge exclude <pair> <batch_id> N…` · `holomem bridge undo <pair> <batch_id> [N…]` ·
 `holomem bridge resolve <pair> <batch_id> <answer>` · `dreamem status` · `dreamem forget-sweep` (after a `memory_forget`:
 removes the fact from the dream's own copies) · `dreamem config time HH:MM|any` (when the pass runs; the person's
 choice, never yours). With several profiles (per-project stores) add `--profile <name>` when
