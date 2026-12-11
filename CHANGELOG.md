@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0 — 2026-12-12
+
+- At the fact bridge («мост») the session picks first and asks once: `holomem bridge show` gives every waiting
+  fact (up to 50, each with its topic), the session keeps technical and unimportant ones back with
+  `holomem bridge exclude` (it never sends or moves anything), shows what is left and asks one question;
+  `already_decided` and `holomem bridge undo` are explained. Needs holographic-memory 0.16.0.
+
 ## 0.10.1 — 2026-12-10
 
 - The bridge is called a bridge to the person too: the report and the review say "fact bridge" («мост»), as
