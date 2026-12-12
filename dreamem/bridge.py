@@ -5,7 +5,8 @@ Two decisions only the person makes, in their session (the review skill): which 
 Hermes agent, and which facts the agent sent may move on from the bridge's inbox into their memory. The night only
 counts them, through holographic-memory's own command (``holomem bridge candidates <pair> --json``, stdin closed): the
 counts and the pair's name are all that is kept in ``~/.dreaming`` — never a fact's text, address or fingerprint. The
-review shows the facts with ``holomem bridge show`` and records the answer with ``holomem bridge resolve``.
+review shows the facts with ``holomem bridge show`` and records the answer with ``holomem bridge resolve``, run as
+``dreamem show`` names it (:func:`shown`).
 
 A pair is a folder ``<holomem home>/bridge/<pair>/`` holding its ``journal.db``. Without one, this says nothing and
 runs nothing. The command is ``[bridge] holomem = [...]`` of our settings, else ``holomem`` on PATH; when it cannot be
@@ -16,6 +17,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 
@@ -34,13 +36,30 @@ def pairs(homes: Homes) -> list[str]:
     return sorted(p.name for p in root.iterdir() if PAIR_NAME.fullmatch(p.name) and (p / "journal.db").is_file())
 
 
-def command(settings: dict) -> list[str] | None:
-    """How to run holomem: ``[bridge] holomem`` (a list of words), else ``holomem`` on PATH; None when neither."""
+def _setting(settings: dict) -> list[str] | None:
+    """``[bridge] holomem`` when it is a list of words."""
     chosen = (settings.get("bridge") or {}).get("holomem")
     if isinstance(chosen, list) and chosen and all(isinstance(w, str) and w for w in chosen):
         return list(chosen)
+    return None
+
+
+def command(settings: dict) -> list[str] | None:
+    """How to run holomem: ``[bridge] holomem`` (a list of words), else ``holomem`` on PATH; None when neither."""
+    chosen = _setting(settings)
+    if chosen:
+        return chosen
     found = shutil.which("holomem")
     return [found] if found else None
+
+
+def shown(settings: dict) -> str | None:
+    """The same choice as :func:`command`, as the review types it in a shell: the setting's words quoted, else plain
+    ``holomem``; None when neither. The review runs holomem only this way, never a bare one that may not be there."""
+    chosen = _setting(settings)
+    if chosen:
+        return shlex.join(chosen)
+    return "holomem" if shutil.which("holomem") else None
 
 
 def _count(value) -> int | None:
@@ -76,9 +95,9 @@ def count(homes: Homes, settings: dict) -> tuple[list[dict], dict | None]:
     names = pairs(homes)
     if not names:
         return [], None
-    cmd = command(settings)
+    cmd, how = command(settings), shown(settings)
     if cmd is None:
-        return [], _alert({name: "holomem_not_found" for name in names})
+        return [], _alert({name: "holomem_not_found" for name in names}, how)
     found, failed = [], {}
     for name in names:
         counts, code = _ask(cmd, homes, name)
@@ -86,12 +105,14 @@ def count(homes: Homes, settings: dict) -> tuple[list[dict], dict | None]:
             failed[name] = code
         elif counts["send"] or counts["move"]:
             found.append({"pair": name, **counts})
-    return found, (_alert(failed) if failed else None)
+    return found, (_alert(failed, how) if failed else None)
 
 
-def _alert(failed: dict[str, str]) -> dict:
+def _alert(failed: dict[str, str], how: str | None) -> dict:
     """One alert for the night, each failed pair with its own code."""
     listed = ", ".join(f"{name} ({code})" for name, code in failed.items())
+    why = (f"`{how} bridge candidates <pair>` shows why." if how else
+           "holomem is not on PATH and `[bridge] holomem` is not set in dreamem's config.toml.")
     return {"kind": "exchange_unavailable", "code": next(iter(failed.values())), "pairs": dict(failed),
             "message": f"holomem bridge candidates failed for pair(s) {listed}: their facts waiting for a decision "
-                       "were not counted tonight. `holomem bridge candidates <pair>` shows why."}
+                       f"were not counted tonight. {why}"}
