@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.1 — 2026-12-13
+
+- The bridge question is reviewed with the same `holomem` the night counted it with (review of #33). With
+  `[bridge] holomem` set (holomem not on PATH), the night produced the questions through that command, but the skill
+  told the session to run bare `holomem`, which was not found, so the question stayed `later` for good. `dreamem show`
+  now prints a `holomem command:` line under each bridge question (`holomem_command` in `--json`; `not found …` when
+  there is none), both copies of the skill tell the session to run exactly that, and the `exchange_unavailable` alert
+  names the same command.
+
 ## 0.11.0 — 2026-12-12
 
 - At the fact bridge («мост») the session picks first and asks once: `holomem bridge show` gives every waiting
