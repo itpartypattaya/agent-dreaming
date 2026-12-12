@@ -87,7 +87,9 @@ carry out exactly their answers, then tell them in a few lines what was done.
      `send` facts of the person's memory wait for their decision whether they may go to the agent, `move` facts the
      agent sent wait for whether they may move from the bridge's inbox into memory. **Only the person decides**:
      never answer a batch yourself, never carry an answer over to another batch, and approving is not saying a fact
-     is true. For each count above 0: `holomem bridge show <pair> --purpose send` (or `move`) prints one batch of
+     is true. Wherever this step says `holomem`, run exactly what the question's `holomem command:` line names (in
+     PowerShell put `&` before it when it starts with a quote), never a bare `holomem` in its place.
+     For each count above 0: `holomem bridge show <pair> --purpose send` (or `move`) prints one batch of
      every waiting fact, up to 50, each with its `topic`, as JSON. No `keep_back_with` in it (holomem older than
      0.16.0): ask the person to update holographic-memory and leave it `later`. When it has `notice`, first tell the
      person in their language that the texts now enter this session's model and history. **Pick first, yourself,
@@ -108,7 +110,8 @@ carry out exactly their answers, then tell them in a few lines what was done.
      theirs too, to wait for a later `show`. A fact it reports `changed_since_approval` was edited since it was shown
      and comes back later; `gone` ones left memory. The batch counts as one question; `show` again only while it
      gives a batch and the person wants to go on. Then **done** (or **later**). Nothing is sent or moved until the
-     next `holomem bridge sync`. `holomem` not found: say so and leave it `later`.
+     next `holomem bridge sync`. The line says `not found`, or the command does not start: say so and leave it
+     `later`.
    - any: **later**.
 3. Record the answer with the question's id exactly as `dreamem show` printed it (`Q3-7f2a`: the tag is the night's,
    so an answer never lands on a question of a newer night): `dreamem decide Q3-7f2a <answer> [--text "..."]`. A
@@ -181,7 +184,7 @@ can be made — tell the person the store is not connected here and leave the qu
 
 `dreamem show` · `dreamem decide <Q> <answer> [--text T] [--verified V]` · `dreamem verify <Q>` · `dreamem applied <Q>` · `dreamem failed <Q> --reason R` ·
 `dreamem undo <Q>` · `dreamem list` · `dreamem run` · `holomem bridge show <pair> [--purpose move]` · `holomem bridge exclude <pair> <batch_id> N…` · `holomem bridge undo <pair> <batch_id> [N…]` ·
-`holomem bridge resolve <pair> <batch_id> <answer>` · `dreamem status` · `dreamem forget-sweep` (after a `memory_forget`:
+`holomem bridge resolve <pair> <batch_id> <answer>` (`holomem` = the question's `holomem command:`) · `dreamem status` · `dreamem forget-sweep` (after a `memory_forget`:
 removes the fact from the dream's own copies) · `dreamem config time HH:MM|any` (when the pass runs; the person's
 choice, never yours). With several profiles (per-project stores) add `--profile <name>` when
 a command asks for it.

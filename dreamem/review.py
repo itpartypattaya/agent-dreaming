@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from . import candidates, config, engineapi, notes, providers, questions, report
+from . import bridge, candidates, config, engineapi, notes, providers, questions, report
 from .fsutil import read_json, write_json, write_private
 from .lock import Lock
 from .paths import Homes
@@ -104,7 +104,9 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
         shown_any = False
         payload = []
         key = None
-        excluded = candidates.exclusions(config.load(homes)[0])
+        settings = config.load(homes)[0]
+        excluded = candidates.exclusions(settings)
+        how = bridge.shown(settings)  # the fact bridge: holomem as the night ran it
         for name in _profiles(homes, profile):
             doc = _load(homes, name)
             prov = providers.get(doc.get("provider"), doc.get("store"), homes.profile(name) / "state")
@@ -126,6 +128,8 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
                 if q.get("failure") == "forgotten" or not wanted or q["status"] == questions.GONE:
                     continue
                 view = q
+                if q["section"] == "exchange":
+                    view = {**q, "holomem_command": how}
                 if q["section"] == "new_candidate" and q["status"] in questions.OPEN:
                     key = key or candidates.salt(homes)
                     view = _candidate_view(homes, key, q, excluded)
@@ -170,6 +174,9 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
                 fail = f" (last try failed: {q['failure']})" if q.get("failure") else ""
                 extra = providers.for_question(q).note(q)
                 extra = f"\n  {extra}" if extra else ""
+                if q["section"] == "exchange":
+                    extra += (f"\n  holomem command: `{how}`" if how else "\n  holomem command: not found (not on "
+                              f"PATH, and no [bridge] holomem in {homes.config})")
                 out(f"- {report.question_text(q)}{ver}{fail}{extra}\n  answers: {answers}")
         out("")
         out(INSTRUCTIONS)

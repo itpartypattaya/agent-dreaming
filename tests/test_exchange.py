@@ -12,12 +12,15 @@ Requirements, in the user's words:
 """
 import io
 import json
+import re
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from dreamem import bridge, hooks, questions, review, run
+from dreamem import bridge, config, hooks, questions, review, run
 
 ADDRESS = "0123456789abcdef0123456789abcdef:12"
 FINGERPRINT = "f1:9a8b7c6d5e4f"
@@ -186,3 +189,59 @@ def test_the_skill_guards_the_persons_answer_at_the_bridge():
     assert "never carry their answer over" in step and "keep nothing more back" in step
     assert "technical facts are useful here" in step and "already_sent" in step
     assert "how many you kept back" in step and "do not `resolve`" in step and "keep_back_with" in step
+
+
+def holomem_line(printed: list[str]) -> str:
+    (block,) = [p for p in printed if "pair p1:" in p]
+    (line,) = [x.strip() for x in block.splitlines() if x.strip().startswith("holomem command:")]
+    return line
+
+
+def test_the_review_runs_holomem_as_the_night_did(world):
+    """Codex review of PR #33: with `[bridge] holomem` set (holomem not on PATH), the night counted the facts through
+    that command, but the review was told to run a bare `holomem` that is not there, so the question could never be
+    shown or answered. The question names the command; run as printed, it reaches the same holomem."""
+    log = fake_holomem(world)
+    pair(world)
+    night(world)
+    printed = []
+    review.show(world.homes, out=printed.append)
+    line = holomem_line(printed)
+    prefix = re.fullmatch(r"holomem command: `([^`]+)`", line).group(1)
+    assert shlex.split(prefix) == bridge.command(config.load(world.homes)[0])
+    subprocess.run([*shlex.split(prefix), "bridge", "show", "p1", "--purpose", "send"], stdin=subprocess.DEVNULL,
+                   capture_output=True, check=True)
+    assert calls(log)[-1] == ["bridge", "show", "p1", "--purpose", "send"]
+
+
+def test_without_the_setting_the_review_runs_plain_holomem(world, monkeypatch):
+    fake_holomem(world)
+    pair(world)
+    night(world)
+    world.homes.config.unlink()  # the setting gone: holomem on PATH, as before
+    monkeypatch.setattr(bridge.shutil, "which", lambda _name: str(world.root / "bin" / "holomem"))
+    printed = []
+    review.show(world.homes, out=printed.append, include_all=True)
+    assert holomem_line(printed) == "holomem command: `holomem`"
+    monkeypatch.setattr(bridge.shutil, "which", lambda _name: None)  # neither: the review is told so, not a guess
+    printed = []
+    review.show(world.homes, out=printed.append, include_all=True)
+    assert holomem_line(printed).startswith("holomem command: not found")
+
+
+def test_the_skill_runs_holomem_as_the_question_says():
+    text = (Path(__file__).resolve().parents[1] / "dreamem" / "skill" / "SKILL.md").read_text(encoding="utf-8")
+    step = " ".join(text[text.index("   - `exchange`"):text.index("   - any: **later**")].split())
+    assert "`holomem command:`" in step, "the step points at the line `dreamem show` prints"
+    commands = " ".join(text[text.index("## Commands"):].split())
+    assert "holomem command:" in commands
+
+
+def test_the_alert_names_the_command_the_night_ran(world):
+    """Same finding: the alert told to run a bare `holomem bridge candidates <pair>` too."""
+    fake_holomem(world, exit_code=3, stdout="")
+    pair(world)
+    doc = night(world)
+    (alert,) = [a for a in doc["alerts"] if a["kind"] == "exchange_unavailable"]
+    how = shlex.join(bridge.command(config.load(world.homes)[0]))
+    assert f"`{how} bridge candidates <pair>`" in alert["message"]
