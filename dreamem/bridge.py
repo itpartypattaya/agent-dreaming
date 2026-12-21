@@ -58,7 +58,9 @@ def shown(settings: dict) -> str | None:
     ``holomem``; None when neither. The review runs holomem only this way, never a bare one that may not be there."""
     chosen = _setting(settings)
     if chosen:
-        return shlex.join(chosen)
+        # shlex breaks a word at its apostrophe ('O'"'"'Brien'), which PowerShell cannot read; in double quotes such a
+        # word is the same in both shells while nothing in it is special there.
+        return " ".join(f'"{w}"' if "'" in w and not re.search(r'["$`!]|\\\\|\\$', w) else shlex.quote(w) for w in chosen)
     return "holomem" if shutil.which("holomem") else None
 
 

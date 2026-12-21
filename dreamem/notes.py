@@ -158,18 +158,21 @@ def basic_memory(root: Path) -> tuple[list[Note], list[str]]:
 
 
 def note_pairs(notes: list[Note], facts: list[tuple[int, str]]) -> list[dict]:
-    """Notes that say what another note or a fact says (the same significant words, nearly all of them). Each
+    """Notes that say what another note or a fact says (the same significant words, nearly all of them, and no number
+    on each side that the other lacks: "opens at 9" beside "opens at 10" is a contradiction, not a copy). Each
     ``{note, other_note | fact}``; the note proposed to go is the shorter of two notes, or the note beside a fact."""
     from .engine import dream
 
-    def stems(text):
-        return dream._stems(dream.sig_tokens(text))
+    def read(text):
+        return dream._stems(dream.sig_tokens(text)), dream._numbers(text)
 
-    def same(a, b):
+    def same(one, two):
+        (a, nums_a), (b, nums_b) = one, two
         shared = a & b
-        return len(shared) >= PAIR_MIN_SHARED and len(shared) / len(a | b) >= PAIR_MIN_JACCARD
+        return (len(shared) >= PAIR_MIN_SHARED and len(shared) / len(a | b) >= PAIR_MIN_JACCARD
+                and (nums_a <= nums_b or nums_b <= nums_a))
 
-    noted = [(n, stems(n.text)) for n in notes]
+    noted = [(n, read(n.text)) for n in notes]
     out, taken = [], set()
     for i, (a, sa) in enumerate(noted):
         for b, sb in noted[i + 1:]:
@@ -179,7 +182,7 @@ def note_pairs(notes: list[Note], facts: list[tuple[int, str]]) -> list[dict]:
             out.append({"note": drop, "other_note": keep})
             taken |= {a.id, b.id}
     for fid, text in facts:
-        sf = stems(text)
+        sf = read(text)
         for n, sn in noted:
             if n.id not in taken and same(sn, sf):
                 out.append({"note": n, "fact": {"fact_id": fid, "content": text}})

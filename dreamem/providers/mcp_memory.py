@@ -205,6 +205,8 @@ class McpMemory(Provider):
         if not self.store or not Path(self.store).is_file():
             return set()
         present = set(self._where())
+        if self.problems:
+            return set()  # an observation on a line that could not be read is not deleted
         return {i for i in Ids(self.state_dir).known().values() if i not in present}
 
     def current_facts(self):
