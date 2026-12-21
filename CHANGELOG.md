@@ -19,6 +19,10 @@ Open findings of the Codex reviews of 0.4–0.11:
   as a new fact (#28).
 - A conflict the agent checked is asked again when the memory entry changes past its first 160 characters. Conflicts it
   checked before this version may be asked once more (#28).
+- An answer recorded as the person's is checked even when the next night reads the sessions only in part: the check
+  waits (ids and dates, `unaudited` in `questions.json`) for the first night that reads them all, instead of being lost
+  (#29). It is dropped once messages 20 minutes before the answer are no longer read (`corroboration_days`, at most
+  30 days). An answer that old is not asked about after a long pause either, nor one about a fact forgotten since.
 - `[bridge] holomem` with an apostrophe in a path (`C:\Users\O'Brien\…`) is printed so that PowerShell runs it too (#36).
 
 ## 0.11.1 — 2026-12-13

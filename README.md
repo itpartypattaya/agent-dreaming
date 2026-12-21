@@ -350,9 +350,10 @@ and records its answer with `dreamem decide Q <answer> --verified "<what it chec
   agent asked you (the buttons of Claude Code's question tool `AskUserQuestion`, in the app and over Remote
   Control: their time, never their text), in any session; none → the first question of the next review: "the answer
   'yes' to Q3 on … was recorded as yours — was it?" **mine** closes it; **not-mine** undoes a change or a
-  correction it made (`memory_revert`) and says when nothing can be undone (a confirmation, a merge). Not
-  checked while the sessions were read only in part; an answer you gave where no session is read (voice, another
-  app) is asked about too.
+  correction it made (`memory_revert`) and says when nothing can be undone (a confirmation, a merge). A
+  night that read the sessions only in part puts the check off to the first one that reads them all, for as long as
+  the messages around the answer are still read (`corroboration_days`, at most 30 days), then drops it; an answer you
+  gave where no session is read (voice, another app) is asked about too.
 
 A question counts as answered only once its memory call succeeded: a session that ended in between leaves it to
 come back the next night.
