@@ -134,7 +134,7 @@ def gather(homes: Homes, settings: dict, now: float, *, keep: bool = True) -> di
     basic_notes, basic_secret = screen.dedupe_targets(basic_notes)
     instr, instr_secret = screen.dedupe_targets(
         notes.instructions(notes.instruction_files(homes.claude, homes.codex, projects.roots(), homes.gemini)))
-    return {"messages": kept, "times": times, "coverage": coverage, "screened": screened, "projects": projects,
+    return {"messages": kept, "times": times, "since": since, "coverage": coverage, "screened": screened, "projects": projects,
             "auto": auto, "pressure": pressure, "codex_notes": codex_notes, "basic_notes": basic_notes,
             "instructions": instr,
             "notes_ok": not problems and not codex_problems and not basic_problems,
@@ -271,9 +271,9 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
             pair["key"] = questions.pair_key(pair["note"].text, other.text if other else pair["fact"]["content"])
             if not questions.pair_rests(state_dir, pair["key"]):
                 pairs.append(pair)
-    audit, audit_held = questions.unbacked_answers(
-        previous, data.get("times") or [],
-        all(c["status"] == COMPLETE for c in data["coverage"].values()))
+    audit, unaudited = questions.unbacked_answers(
+        previous, data["times"], all(c["status"] == COMPLETE for c in data["coverage"].values()), data["since"],
+        prov.gone())
     qs, skipped = questions.build(result, store=str(profile.store) if profile.store else None, facts=facts,
                                   notes_index=index, coverage_ok=coverage_ok,
                                   max_questions=int(settings.get("max_questions", 7)), profile=profile.name,
@@ -283,8 +283,8 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
                                   provider=prov, note_pairs=pairs, notes=auto, external_pairs=external_pairs,
                                   checked=questions.agent_checked(state_dir), unbacked=audit,
                                   exchange=data.get("exchange") if profile.name == data.get("exchange_profile") else None)
-    if audit_held:
-        skipped["unbacked:coverage"] = audit_held
+    if unaudited:
+        skipped["unbacked:coverage"] = len(unaudited)
     alerts = [a for a in result.get("alerts") or []
               if coverage_ok or a.get("kind") not in ("memory_loss", "entry_truncated", "probe_missing")]
     if profile.name == data.get("exchange_profile") and data.get("exchange_alert"):
@@ -294,7 +294,8 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
                        "no duplicates were proposed this night."})
     doc = {"generated_at": result["generated_at"], "profile": profile.name, "provider": prov.name,
            "store": str(profile.store) if profile.store else None, "coverage": coverage,
-           "store_coverage": store_cov, "stats": result.get("stats") or {}, "questions": qs, "skipped": skipped, "alerts": alerts,
+           "store_coverage": store_cov, "stats": result.get("stats") or {}, "questions": qs, "unaudited": unaudited,
+           "skipped": skipped, "alerts": alerts,
            "index_pressure": data["pressure"] if profile.notes else [],
            "screened": {**data["screened"], **{f"note_{k}": v for k, v in data["notes_screened"].items()}},
            "reopened": reopened, "acknowledged": bool(acks)}
@@ -403,7 +404,9 @@ def forget_sweep(homes: Homes, out=sys.stdout) -> int:
                     if q["status"] in questions.OPEN:
                         q["status"] = questions.FAILED
                     scrubbed += 1
-            if scrubbed:
+            waiting = doc.get("unaudited") or []  # checks a partial night put off
+            doc["unaudited"] = [w for w in waiting if w["fact_id"] not in gone]
+            if scrubbed or len(doc["unaudited"]) != len(waiting):
                 write_json(pdir / "questions.json", doc)
                 write_private(pdir / "report.md", report.render(doc))
             questions.drop_rests(pdir / "state", gone)  # the agent's rests of a forgotten fact (digests of its text)

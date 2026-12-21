@@ -28,6 +28,7 @@ Of the transcripts it keeps only what you typed yourself, within the window (30 
 Everything goes to `~/.dreaming` (or `DREAMEM_HOME`), readable by your user only:
 
 - the questions of the last night and their answers (`questions.json`, `report.md`), the engine's output (`dream.json`);
+  of earlier answers still to be checked as yours, their ids and dates, for 30 days at most;
 - cooldowns, the list of rejected facts, the duplicate proposals, a snapshot of note sizes and a short diary of
   nights (`profiles/*/state`), and the journal reports you have answered about (`outcomes.json`, their ids);
 - the question about a fact from the journal carries the agent's one-line correction, unless it holds a secret;

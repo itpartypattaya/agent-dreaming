@@ -524,6 +524,7 @@ def reopen_undecided(state_dir: Path, previous: dict | None) -> dict:
 
 
 UNBACKED_WINDOW = 20 * 60  # seconds before an answer in which the person's own message is looked for
+UNBACKED_DAYS = 30  # a check put off by partial coverage is dropped after them
 
 
 def _not_mine(q: dict, text: str | None):
@@ -543,15 +544,19 @@ UNBACKED = {"mine": NOTHING, "not-mine": _not_mine}  # only the person answers (
 EXCHANGE = {"done": NOTHING}
 
 
-def unbacked_answers(previous: dict | None, times: list[float], sessions_complete: bool) -> tuple[list[dict], int]:
+def unbacked_answers(previous: dict | None, times: list[float], sessions_complete: bool, since: float,
+                     gone: set) -> tuple[list[dict], list[dict]]:
     """Answers of the last night recorded as the person's (``by: person``) with no message of the person's read
     within UNBACKED_WINDOW before them — dreamem cannot tell the person from the agent when an answer is recorded,
-    so it looks afterwards (0.9.1). Open checks of that night are carried on. Returns the items and how many answers
-    were not checked because the sessions were read only in part (a message may be in what was not read)."""
+    so it looks afterwards (0.9.1). Open checks of that night are carried on. Returns the items and the answers not
+    checked because the sessions were read only in part (a message may be in what was not read): the night keeps them
+    as ``unaudited`` (ids and dates) for the first one that reads everything. Neither holds an answer about a fact
+    *gone* since, nor one so old that messages before it are no longer read (*since*: where the reading starts)."""
     import bisect
 
-    items, held = [], 0
+    items, waiting = [], list((previous or {}).get("unaudited") or [])
     stamps = sorted(times)
+    oldest = max(since, datetime.now().timestamp() - UNBACKED_DAYS * 86400) + UNBACKED_WINDOW
 
     def backed(at) -> bool:
         """The person wrote, or picked an answer, in the 20 minutes before *at* or the minute after it."""
@@ -569,19 +574,20 @@ def unbacked_answers(previous: dict | None, times: list[float], sessions_complet
             continue
         if q.get("by") != PERSON or not settled(q):  # a call never made changed nothing: it comes back anyway
             continue
-        at = _stamp(q.get("decided_at"))
-        if at is None:
+        ids = sorted(fact_ids(q))
+        waiting.append({"fact_id": (q.get("keep") or {}).get("fact_id") or (ids[0] if ids else None),
+                        "about": {"qid": q["qid"], "night": previous.get("generated_at"), "section": q.get("section"),
+                                  "answer": q.get("answer"), "decided_at": q.get("decided_at")}})
+    put_off = []
+    for item in waiting:
+        at = _stamp(item["about"]["decided_at"])
+        if at is None or at.timestamp() < oldest:
             continue
         if not sessions_complete:
-            held += 1
-            continue
-        if backed(at):
-            continue  # the person wrote just before (or as) it was recorded
-        ids = sorted(fact_ids(q))
-        items.append({"fact_id": (q.get("keep") or {}).get("fact_id") or (ids[0] if ids else None),
-                      "about": {"qid": q["qid"], "night": previous.get("generated_at"), "section": q.get("section"),
-                                "answer": q.get("answer"), "decided_at": q.get("decided_at")}})
-    return items, held
+            put_off.append(item)
+        elif not backed(at):  # else the person wrote just before (or as) it was recorded
+            items.append(item)
+    return tuple([i for i in found if i["fact_id"] not in gone] for found in (items, put_off))
 
 
 def acks_for(state_dir: Path, previous: dict | None) -> dict | None:
