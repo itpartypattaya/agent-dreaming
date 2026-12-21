@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+Open findings of the Codex reviews of 0.4–0.11:
+
+- A fact holding a secret or an instruction to an agent is not shown by an `outcome` question either: it is held back
+  (`outcome:unsafe`), as in every other section (review of #6).
+- A fact merged into another since the report is not asked about: its row is gone, every answer was refused (#7).
+- A report that names two facts asks about each: an answer about one no longer closes the question about the other
+  (#6). Records of earlier versions still mean the whole report was answered.
+- A candidate whose `save` failed keeps no words once it is answered `no`, `never`, `not-a-fact`, `already-stored` or
+  `later`: the tool's error, which may quote the fact, stayed in `questions.json` (#10).
+- MCP memory: a file read only in part (a line cut off) deletes nothing. The observations on that line were taken for
+  deleted, and their questions, rejections and rests were removed (#13).
+- Two notes, or a note and a fact, with different numbers ("opens at 9", "opens at 10") are not offered as copies (#13).
+- A conflict with a Claude Code note prints the `fallback` call for holographic-memory 0.6–0.9 too (#18).
+- The text the agent gave to an `outcome` question rests like its other answers, and is not asked about the next night
+  as a new fact (#28).
+- A conflict the agent checked is asked again when the memory entry changes past its first 160 characters. Conflicts it
+  checked before this version may be asked once more (#28).
+- `[bridge] holomem` with an apostrophe in a path (`C:\Users\O'Brien\…`) is printed so that PowerShell runs it too (#36).
+
 ## 0.11.1 — 2026-12-13
 
 - The bridge question is reviewed with the same `holomem` the night counted it with (review of #33). With

@@ -23,6 +23,7 @@ engine's rests only once its call succeeded (``settled``).
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import datetime
 from pathlib import Path
 
@@ -34,6 +35,7 @@ from .fsutil import read_json, write_json
 GENERATED, SHOWN, DECIDED, APPLIED, FAILED, DEFERRED = "generated", "shown", "decided", "applied", "failed", "deferred"
 GONE = "gone"  # a candidate whose message is no longer there as it was: never shown, nothing to answer
 OPEN = (GENERATED, SHOWN, FAILED, DEFERRED)
+NOT_HELD = ("ended", "merged")  # a fact's head version: its row is over, or left for the fact it was merged into
 CLOSED = (DECIDED, APPLIED)
 
 # Asked first: what may be wrong in memory now, then what may be missing, then the notes.
@@ -74,7 +76,9 @@ REWRITES = ("changed", "outdated")
 VERIFIED_CHARS = 300
 AGENT_FILE = "agent-checked.json"  # in a profile's state: texts the agent checked (digests, ids — no words)
 AGENT_REST_DAYS = 30
-RESTING = ("conflict", "fact_decay", "review", "new_fact")  # not outcome: a new report of an answer gone wrong is new
+# The sections a rest silences: not outcome, a new report of an answer gone wrong is new (the agent's answer to one is
+# recorded all the same: the text it gave must not come back as a new fact).
+RESTING = ("conflict", "fact_decay", "review", "new_fact")
 
 
 def _flat(text) -> str:
@@ -146,7 +150,7 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
     def fact_q(section, item, **extra):
         fid = item.get("fact_id")
         state = facts.get(int(fid)) if str(fid).isdigit() else None
-        if state is not None and state.get("status") == "ended":
+        if state is not None and state.get("status") in NOT_HELD:
             skip("ended_since")  # it no longer holds, by the person's own answer or an agent's: nothing to ask
             return
         if state is not None and not _same_text(item, state.get("content")):
@@ -178,14 +182,16 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
         fact_q("conflict", item, conflicts=item.get("conflicts"))
     for item in went_wrong or []:
         state = facts.get(int(item["fact_id"]))
-        if set(item["events"]) <= (answered or set()):
+        if all((item["fact_id"], e) in (answered or ()) or (None, e) in (answered or ()) for e in item["events"]):
             skip("outcome:answered")
-        elif state is None or state.get("content") is None or state.get("status") == "ended":
-            skip("outcome:gone")  # ended or forgotten since
+        elif state is None or state.get("content") is None or state.get("status") in NOT_HELD:
+            skip("outcome:gone")  # ended, merged into another or forgotten since
         elif state.get("version_id") != item["version_id"]:
             skip("outcome:changed_since")  # changed after the answer went wrong: the problem is likely handled
         elif engineapi.fingerprint(state["content"]) in (rejected or set()):
             skip("outcome:rejected")
+        elif engineapi.classify(state["content"]):
+            skip("outcome:unsafe")  # a secret or an instruction to an agent: quarantined, as in every other section
         else:
             correction = item.get("correction")
             if correction and engineapi.classify(correction):
@@ -379,8 +385,11 @@ OUTCOMES_FILE = "outcomes.json"  # in a profile's state: journal events a person
 
 
 def outcomes_answered(state_dir: Path) -> set:
+    """{(fact_id, event)}: one report may name several facts, and each is its own question. (None, event): a record
+    of 0.11 and before, which kept the event only."""
     data = read_json(state_dir / OUTCOMES_FILE, {}) or {}
-    return set(data) if isinstance(data, dict) else set()
+    return {(f, e) for e, rec in (data.items() if isinstance(data, dict) else ())
+            for f in (rec.get("facts") if isinstance(rec, dict) else None) or [None]}
 
 
 def answer_outcomes(state_dir: Path, q: dict, answered: bool) -> None:
@@ -392,8 +401,12 @@ def answer_outcomes(state_dir: Path, q: dict, answered: bool) -> None:
     data = read_json(state_dir / OUTCOMES_FILE, {}) or {}
     data = data if isinstance(data, dict) else {}
     for e in events:
+        facts = set((data.get(e) or {}).get("facts") or []) - {q["fact_id"]}
         if answered:
-            data[e] = {"qid": q["qid"], "answer": q.get("answer"), "at": q.get("decided_at")}
+            data[e] = {"qid": q["qid"], "answer": q.get("answer"), "at": q.get("decided_at"),
+                       "facts": sorted(facts | {q["fact_id"]})}
+        elif facts:
+            data[e]["facts"] = sorted(facts)
         else:
             data.pop(e, None)
     write_json(state_dir / OUTCOMES_FILE, data)
@@ -401,8 +414,9 @@ def answer_outcomes(state_dir: Path, q: dict, answered: bool) -> None:
 
 def rest_key(fact_id, text: str, conflicts=None) -> str:
     """The key of a rest the review agent earned: the fact, its exact text and — for a conflict — what it was set
-    against. Another version, another text or a new contradiction is another key: asked again."""
-    sides = sorted(str((c or {}).get("entry") or (c or {}).get("content") or "") for c in conflicts or [])
+    against: the memory entry (cut to 160 characters by the engine) and the numbers and negations that differ, which
+    may stand past the cut. Another version, another text or a new contradiction is another key: asked again."""
+    sides = sorted(json.dumps(c, sort_keys=True, ensure_ascii=False) for c in conflicts or [])
     raw = "\x00".join([str(fact_id), str(text or ""), *sides])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
@@ -430,7 +444,7 @@ def note_agent_check(state_dir: Path, q: dict, on: bool) -> None:
     merge with the text that keeps both rests that text of the fact that stays."""
     merged = q.get("section") == "duplicate" and q.get("answer") == "yes" and q.get("text")
     fid = (q.get("keep") or {}).get("fact_id") if merged else q.get("fact_id")
-    if q.get("by") != AGENT or (q.get("section") not in RESTING and not merged) or fid is None:
+    if q.get("by") != AGENT or (q.get("section") not in (*RESTING, "outcome") and not merged) or fid is None:
         return
     now = datetime.now().astimezone()
     data = {k: rec for k, rec in _rests(state_dir).items() if _fresh(rec, now) and rec.get("qid") != q.get("qid")}
@@ -628,6 +642,8 @@ def decide(q: dict, answer: str, text: str | None = None, by_agent: str | None =
         text = None  # only a fact to save is worded; any other text would keep the person's words here
     if answer == LATER:
         q["status"], q["answer"] = SHOWN, None
+        if q.get("section") == "new_candidate":
+            drop_words(q)
         return {}
     writer = providers.for_question(q)
     table = {"unbacked": UNBACKED, "exchange": EXCHANGE}.get(q.get("section")) or writer.answers(q["section"])
@@ -664,6 +680,8 @@ def decide(q: dict, answer: str, text: str | None = None, by_agent: str | None =
     for k in ("call", "calls", "edit"):
         q.pop(k, None)
     q["call"] = None
+    if q.get("section") == "new_candidate" and answer != "save":
+        drop_words(q)  # an earlier save that failed: its error may quote the fact
     if made is None:
         return todo
     if isinstance(made, dict) and "edit" in made:

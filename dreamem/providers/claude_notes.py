@@ -80,6 +80,9 @@ class WithNote(Provider):
     def finish(self, q, call):
         return self.fact.finish(q, call)
 
+    def fallback(self, q, call):
+        return self.fact.fallback(q, call)
+
     def check(self, q):
         return self.notes.check(q) if str(q.get("answer") or "").startswith("note-") else self.fact.check(q)
 
