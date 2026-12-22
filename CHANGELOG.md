@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.11.2 — 2026-12-23
+
+Fixes only: no new setting, no change of the skill's text.
+
+Two facts that differ by a code:
+
+- A word of letters and digits (`srv1` / `srv2`, `e5-large` / `e5-small`, `ALPHA7` / `BRAVO9`) was neither a word nor a
+  number to the duplicate rule, so two different facts were offered as copies. Codes are compared like numbers now.
 
 Open findings of the Codex reviews of 0.4–0.11:
 
@@ -24,11 +31,6 @@ Open findings of the Codex reviews of 0.4–0.11:
   (#29). It is dropped once messages 20 minutes before the answer are no longer read (`corroboration_days`, at most
   30 days). An answer that old is not asked about after a long pause either, nor one about a fact forgotten since.
 - `[bridge] holomem` with an apostrophe in a path (`C:\Users\O'Brien\…`) is printed so that PowerShell runs it too (#36).
-
-Two facts that differ by a code:
-
-- A word of letters and digits (`srv1` / `srv2`, `e5-large` / `e5-small`, `ALPHA7` / `BRAVO9`) was neither a word nor a
-  number to the duplicate rule, so two different facts were offered as copies. Codes are compared like numbers now.
 
 ## 0.11.1 — 2026-12-13
 
