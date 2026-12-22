@@ -50,8 +50,8 @@ carry out exactly their answers, then tell them in a few lines what was done.
      (`memory_history` of the fact) and make the printed call if there is one (`memory_revert`: it undoes the
      fact's last change, so check in the history that the last one is that answer's — otherwise `dreamem
      failed` and tell them); with no call, say plainly that it cannot be undone by a call.
-   - `duplicate` [D-n] — two facts look like one: **yes** (merge; with `--text`, the text that keeps both is then
-     set on the fact that stays — two calls) / **not-duplicates**.
+   - `duplicate` [D-n] — two facts look like one: **yes** (merge; with `--text`, the text that keeps both is first
+     set on the fact that stays, then they are merged — two calls) / **not-duplicates**.
    - `external_duplicate` — two MCP observations look alike: **drop-copy** deletes the second observation only,
      after checking both exact texts; **keep-both** leaves both in place. There is no merge or history.
    - `conflict` — a fact contradicts what memory says: **changed** (the new state, give `--text`) / **outdated** /
@@ -123,8 +123,8 @@ carry out exactly their answers, then tell them in a few lines what was done.
    Otherwise stop: this session's store is another one (a per-project store); tell the person to answer it in a
    session of that project. A call that changes a fact carries `expect` (the version the person was shown): the store
    refuses it when the fact changed since the night.
-4a. An `edit`: run `dreamem verify Q3-7f2a` first. `changed` → stop, the question comes back with the note as it is
-   now. `ok` → at once, with your file tools, always as an exact replacement of the text you just read (it fails if
+4a. An `edit`: run `dreamem verify Q3-7f2a` first. `changed` → stop: the note, or the copy that would stay in its
+   place, is not what was shown; the question comes back as things are now. `ok` → at once, with your file tools, always as an exact replacement of the text you just read (it fails if
    the file changed — then stop and `dreamem failed`): `replace-body` — the note's body (everything after its
    frontmatter) becomes `edit.text`, and its frontmatter `description` becomes `edit.description`; `delete` — first
    replace the whole body with nothing the same way, then delete the file `edit.path` and the line of `edit.index`
@@ -139,7 +139,12 @@ carry out exactly their answers, then tell them in a few lines what was done.
    - refused because the tool does not know the argument `origin` (holographic-memory before 0.10.0), and the answer
      has `fallback` → make `fallback` instead, once (the same call without `origin`), then go on as below;
    - success → `dreamem applied Q3-7f2a --result '<short summary of the answer>'`;
-   - refused (`changed_since`, not found, any error) → `dreamem failed Q3-7f2a --reason '<what it said>'`, and tell the person
+   - a merge refused because the second fact says something the first does not ("Not merged: #2 says …") → `dreamem
+     failed Q3-7f2a --reason 'the second says more'`, then at once `dreamem decide Q3-7f2a yes --text "<the text that
+     keeps both>"` (with `--verified` when you close it yourself) and make the calls it prints. Never `accept_loss`.
+     When it was the second of two calls that was refused, the text is already set: `failed`, and the pair comes back
+     with the texts as they are now;
+   - refused otherwise (`changed_since`, not found, any error) → `dreamem failed Q3-7f2a --reason '<what it said>'`, and tell the person
      the question will come back with the current texts.
 6. A mistake in a recorded answer → `dreamem undo Q3-7f2a`. It cancels the record (and a `reject` or
    `not-duplicates` with it); a memory call already made is

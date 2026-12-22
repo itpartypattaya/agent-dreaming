@@ -28,6 +28,11 @@ def entry_key(entry: str) -> str:
     return dream._entry_key(entry)
 
 
+def entry_digest(entry: str) -> str:
+    """The digest of a whole memory entry that a conflict carries (``entry_digest``)."""
+    return dream._entry_digest(entry)
+
+
 def fingerprint(content: str) -> str:
     """The key the engine gives a fact's cooldown (``seen`` buckets) and its reject record."""
     return dream._fact_fingerprint(content)

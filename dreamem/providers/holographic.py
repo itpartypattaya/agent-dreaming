@@ -35,19 +35,29 @@ def _forget(q, text):
     return {"tool": "memory_forget", "args": {"fact_id": q["fact_id"]}}
 
 
-def _merge(q, text):
+def sides(q, text):
+    """(the fact that stays, the one that goes). A text the person or the agent chose that is the second fact's own,
+    word for word, keeps the second: the store holds that text already and gives it to no other fact."""
     keep, copy = q["keep"], q["copy"]
+    return (copy, keep) if text and text.strip() == (copy.get("content") or "").strip() else (keep, copy)
+
+
+def _merge(q, text):
+    keep, copy = sides(q, text)
     args = {"fact_id": keep["fact_id"], "from": [copy["fact_id"]],
             "expect": {str(keep["fact_id"]): keep["version_id"], str(copy["fact_id"]): copy["version_id"]}}
     if q.get("keywords_after"):
         args["keywords"] = q["keywords_after"]
     merge = {"tool": "memory_merge", "args": args}
-    if not text:
+    if not text or text.strip() == (keep.get("content") or "").strip():
         return merge
-    # The text that keeps what both said (0.9.0): the fact that stays takes it after the merge (a merge leaves its
-    # version as it was, so the change is checked against the version shown). The person's text is `said`.
-    return [merge, {"tool": "memory_change", "args": {"fact_id": keep["fact_id"], "content": text, "origin": "said",
-                                                      "expect": {str(keep["fact_id"]): keep["version_id"]}}}]
+    # The text that keeps what both said (0.9.0) goes first: holographic-memory refuses a merge that would drop a path,
+    # a host or a number only the copy says (0.12), and with the text in place nothing is dropped. A correction and not a
+    # change: nothing moved on in the world, and the fact keeps its keywords for the merge to join. The correction made a
+    # new version, so the merge expects only the copy's. The person's text is `said`.
+    args["expect"] = {str(copy["fact_id"]): copy["version_id"]}
+    return [{"tool": "memory_correct", "args": {"fact_id": keep["fact_id"], "content": text, "origin": "said",
+                                                "expect": {str(keep["fact_id"]): keep["version_id"]}}}, merge]
 
 
 _FACT_ANSWERS = {"yes": _feedback("confirmed"), "no": _feedback("unhelpful"), "outdated": _end,

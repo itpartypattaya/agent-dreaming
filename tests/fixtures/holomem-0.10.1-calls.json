@@ -217,8 +217,18 @@
    "calls": [
     {
      "args": {
+      "content": "new text",
       "expect": {
-       "7": 12,
+       "7": 12
+      },
+      "fact_id": 7,
+      "origin": "said"
+     },
+     "tool": "memory_correct"
+    },
+    {
+     "args": {
+      "expect": {
        "9": 30
       },
       "fact_id": 7,
@@ -227,17 +237,6 @@
       ]
      },
      "tool": "memory_merge"
-    },
-    {
-     "args": {
-      "content": "new text",
-      "expect": {
-       "7": 12
-      },
-      "fact_id": 7,
-      "origin": "said"
-     },
-     "tool": "memory_change"
     }
    ],
    "check": {

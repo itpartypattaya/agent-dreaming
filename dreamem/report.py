@@ -25,9 +25,13 @@ SECTION_TITLE = {
 }
 
 
-def _q(text, n=400):
+ENTRY_PREVIEW = 160  # the engine cuts a memory entry to this many characters
+
+
+def _q(text, n=None):
+    """*text* on one line, whole; with *n*, its first n characters and a mark that it goes on."""
     text = (text or "").replace("\n", " ").strip()
-    return f"«{text[:n]}{'…' if len(text) > n else ''}»"
+    return f"«{text if n is None or len(text) <= n else text[:n] + '…'}»"
 
 
 def forgotten(q: dict) -> bool:
@@ -59,21 +63,23 @@ def question_text(q: dict) -> str:
     if s == "note_duplicate":
         note = q["note"]
         if q.get("other"):
-            other = f"note '{q['other']['name']}' of {q['other']['project']}: {_q(q.get('other_content'), 300)}"
+            other = f"note '{q['other']['name']}' of {q['other']['project']}: {_q(q.get('other_content'))}"
         else:
-            other = f"fact #{(q.get('fact') or {}).get('fact_id')}: {_q((q.get('fact') or {}).get('content'), 300)}"
-        return (f"{q['qid']} note '{note['name']}' of {note['project']}: {_q(q.get('content'), 300)} and {other} — "
+            other = f"fact #{(q.get('fact') or {}).get('fact_id')}: {_q((q.get('fact') or {}).get('content'))}"
+        return (f"{q['qid']} note '{note['name']}' of {note['project']}: {_q(q.get('content'))} and {other} — "
                 f"{SECTION_TITLE[s]}")
     if s == "note_decay":
         note = q["note"]
-        return (f"{q['qid']} note '{note['name']}' of project {note['project']}: {_q(q.get('content'), 160)} — "
+        return (f"{q['qid']} note '{note['name']}' of project {note['project']}: {_q(q.get('content'))} — "
                 f"{SECTION_TITLE[s]} ({q.get('why')})")
     line = f"{q['qid']} fact #{q['fact_id']}: {_q(q.get('content'))} — {SECTION_TITLE[s]}"
     if s == "conflict" and q.get("conflicts"):
-        other = q["conflicts"][0]
-        line += f" Memory: {_q(other.get('entry') or other.get('content'), 200)}"
-        if q.get("note"):
-            line += f" (Claude Code note '{q['note']['name']}' of {q['note']['project']})"
+        if q.get("note"):  # whole: note-changed replaces it, note-outdated deletes it
+            line += (f" Memory: {_q(q.get('note_content') or q['conflicts'][0].get('entry'))} "
+                     f"(Claude Code note '{q['note']['name']}' of {q['note']['project']})")
+        else:
+            entry = q["conflicts"][0].get("entry") or ""
+            line += f" Memory: {_q(entry + ('…' if len(entry) >= ENTRY_PREVIEW else ''))}"
     if q.get("why") and s in ("review", "promotion", "fact_decay"):
         line += f" ({q['why']})"
     if s == "outcome" and q.get("outcome"):

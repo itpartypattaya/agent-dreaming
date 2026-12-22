@@ -29,6 +29,8 @@ def all_calls() -> str:
 
 
 def test_holomem_calls_unchanged():
+    """The snapshot of 0.10.1 but for `duplicate/yes` with a text: the store refuses the old order since 0.12, so the text
+    goes first now (whether the store takes the calls is checked in test_live_holomem.py)."""
     assert all_calls() == GOLDEN.read_text(encoding="utf-8")
 
 

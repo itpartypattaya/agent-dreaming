@@ -1949,6 +1949,11 @@ def _message_contradicts(content, d):
     return _message_flip(content, d) is not None or _numbers_differ(d.numbers(), _fact_data(content).numbers())
 
 
+def _entry_digest(entry):
+    """Which entry a conflict is with, whole: the preview is only its start."""
+    return hashlib.sha256((entry or "").strip().encode("utf-8")).hexdigest()
+
+
 def find_conflicts(content, memory_text):
     """Memory chunks that look like the same subject with different numbers/dates,
     or with the opposite negation (see polarity_differs)."""
@@ -1971,7 +1976,7 @@ def find_conflicts(content, memory_text):
         flip = polarity_flip(content, chunk)
         if flip:
             out.append(dict(hidden, fact_negations=flip[0]) if hidden else
-                       {"entry": _safe_preview(chunk, 160, ENTRY_REDACTED),
+                       {"entry": _safe_preview(chunk, 160, ENTRY_REDACTED), "entry_digest": _entry_digest(chunk),
                         "fact_negations": flip[0], "memory_negations": flip[1]})
             continue
         if not item_nums:
@@ -1979,7 +1984,7 @@ def find_conflicts(content, memory_text):
         chunk_nums = _numbers(chunk)
         if chunk_nums and chunk_nums != item_nums and not (item_nums <= chunk_nums):
             out.append(dict(hidden, fact_numbers=sorted(item_nums - chunk_nums)) if hidden else
-                       {"entry": _safe_preview(chunk, 160, ENTRY_REDACTED),
+                       {"entry": _safe_preview(chunk, 160, ENTRY_REDACTED), "entry_digest": _entry_digest(chunk),
                         "fact_numbers": sorted(item_nums - chunk_nums),
                         "memory_numbers": sorted(chunk_nums - item_nums)})
     return out
