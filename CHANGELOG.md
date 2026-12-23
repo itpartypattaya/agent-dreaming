@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2 — 2026-12-23
+
+- The filter of secrets is the one of holographic-memory 0.21.1. A password or a key shaped like a name, with the sentence
+  going on after it, was not seen as a secret («Пароль сервера Summer2024 работает», «Ключ шифрования проекта …»), so such a
+  message was read in the night and such an answer recorded. «Пароль сервера Prod2026 нужно сменить» is still read.
+
 ## 0.12.1 — 2026-12-23
 
 The small findings of the full review of 2026-12-23. The skill's text changed: after the update run `dreamem install codex`,
