@@ -201,6 +201,9 @@ class McpMemory(Provider):
                          "locator": {"entity": where[int(i)][0], "text": where[int(i)][1]}}
                 for i in ids if str(i).isdigit() and int(i) in where}
 
+    def readable(self):
+        return bool(self.store) and Path(self.store).is_file()
+
     def gone(self):
         if not self.store or not Path(self.store).is_file():
             return set()

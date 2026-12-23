@@ -153,7 +153,7 @@ def test_the_store_takes_the_call_of_every_answer(live, section, made, answer):
     (q,) = live.ask(section)
     todo = live.decide(q, answer, text=NEW if answer in ("changed", "wrong") else None)
     live.make(todo)
-    expected = {"outdated": None, "forget": None, "changed": NEW, "wrong": NEW}.get(answer, FACT)
+    expected = {"outdated": None, "no": None, "forget": None, "changed": NEW, "wrong": NEW}.get(answer, FACT)
     assert live.texts().get(fid) == expected
     if expected == FACT:  # the text is as it was: what the answer did is in the fact's standing
         (now,) = live.call("memory_search", query="Helsinki schedules")["results"]

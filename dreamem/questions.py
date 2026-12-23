@@ -28,6 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import engineapi, providers
+from . import said as said_mod
 from .providers import holographic
 from .providers.base import HISTORY, NOT_DUPLICATES, NOTHING, REJECT
 from .fsutil import read_json, write_json
@@ -39,7 +40,7 @@ NOT_HELD = ("ended", "merged")  # a fact's head version: its row is over, or lef
 CLOSED = (DECIDED, APPLIED)
 
 # Asked first: what may be wrong in memory now, then what may be missing, then the notes.
-ORDER = ("unbacked", "duplicate", "external_duplicate", "conflict", "outcome", "fact_decay", "review", "new_fact", "promotion", "confirm", "trust_feedback",
+ORDER = ("unbacked", "duplicate", "external_duplicate", "said_otherwise", "conflict", "outcome", "fact_decay", "review", "new_fact", "promotion", "confirm", "trust_feedback",
          "note_duplicate", "note_decay", "new_candidate", "exchange")
 NOTE_KEYS = ("id", "project", "path", "name", "sha256")
 BUCKET = {"duplicate": "duplicate_pairs", "conflict": "conflicts", "fact_decay": "fact_decays", "review": "promotions",
@@ -63,6 +64,7 @@ AGENT_ANSWERS = {
     "external_duplicate": {"drop-copy", "keep-both"},
     "note_duplicate": {"drop-note", "keep-both"},
     "conflict": {"keep", "changed", "outdated"},
+    "said_otherwise": {"keep", "changed", "outdated"},
     "fact_decay": {"keep", "changed", "outdated"},
     "outcome": {"keep", "changed", "outdated"},
     "review": {"yes", "changed", "outdated"},
@@ -135,7 +137,7 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
           candidates: list[dict] | None = None, provider=None, note_pairs: list[dict] | None = None,
           notes: list | None = None, external_pairs: list[dict] | None = None,
           checked: set | None = None, unbacked: list[dict] | None = None,
-          exchange: list[dict] | None = None) -> tuple[list[dict], dict]:
+          exchange: list[dict] | None = None, said: list[dict] | None = None) -> tuple[list[dict], dict]:
     # Question ids carry the night: an answer meant for "Q1" of one night never lands on "Q1" of the next. The tag is
     # the caller's (unique per published night; two nights may share a `generated_at` second).
     night = night_tag or hashlib.sha1(str(result.get("generated_at") or "").encode("utf-8")).hexdigest()[:4]
@@ -180,6 +182,16 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
                    "keep": pair["keep"], "copy": pair["copy"], "store": store})
     for item in result.get("conflicts") or []:
         fact_q("conflict", item, conflicts=item.get("conflicts"))
+    for item in said or []:
+        state = facts.get(int(item["fact_id"])) or {}
+        if state.get("content") is None or state.get("status") in NOT_HELD:
+            continue  # ended or forgotten while the night ran
+        if said_mod.pair_key(state["content"], item["clause"]) != item["pair"]:
+            skip("changed_during_pass")
+            continue
+        qs.append({"section": "said_otherwise", "bucket": None, "seen_key": None, "fact_id": item["fact_id"],
+                   "version_id": state.get("version_id"), "origin": state.get("origin"), "content": state["content"],
+                   "store": store, "pair": item["pair"], "ref": item["ref"], "clause": item["clause"]})
     for item in went_wrong or []:
         state = facts.get(int(item["fact_id"]))
         if all((item["fact_id"], e) in (answered or ()) or (None, e) in (answered or ()) for e in item["events"]):
@@ -265,8 +277,12 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
     for item in exchange or []:  # counts and the pair's name only: the review shows the facts with holomem
         qs.append({"section": "exchange", "bucket": None, "seen_key": None, "pair": item["pair"],
                    "send": item["send"], "move": item["move"]})
+    for q in qs:  # what was merged into the fact by tonight: a forget is asked for with these and no others
+        copies = (facts.get(q["fact_id"]) or {}).get("copies") if isinstance(q.get("fact_id"), int) else None
+        if copies:
+            q["copies"] = copies
     qs.sort(key=lambda q: ORDER.index(q["section"]))
-    # One question about a fact a night: the engine may offer a fact both as "people keep saying it" and as "said again
+    # One question about a fact a night: a pair may hold a fact that is also new or said again, and the engine may offer a fact both as "people keep saying it" and as "said again
     # on different days". The first by ORDER is asked; the other waits (deferred: it comes back if not answered).
     first_of: dict = {}
     shown = 0
@@ -279,13 +295,15 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
         if q["section"] in ("new_candidate", "exchange"):
             q["status"] = GENERATED  # outside max_questions: one candidate is asked at most; an exchange is one pair's
             continue
-        fid = q.get("fact_id") if q["section"] != "unbacked" else None  # it holds no other question back
-        if fid is not None and fid in first_of:
-            q["status"], q["same_fact_as"] = DEFERRED, first_of[fid]
+        # A pair holds both its facts: after the merge an answer about either would land on another text. An answer to
+        # check (unbacked) and a note's copy hold no question back.
+        about = [] if q["section"] in ("unbacked", "note_duplicate") else sorted(fact_ids(q))
+        taken = next((first_of[f] for f in about if f in first_of), None)
+        if taken is not None:
+            q["status"], q["same_fact_as"] = DEFERRED, taken
             skipped["same_fact"] = skipped.get("same_fact", 0) + 1
             continue
-        if fid is not None:
-            first_of[fid] = q["qid"]
+        first_of.update(dict.fromkeys(about, q["qid"]))
         shown += 1
         q["status"] = GENERATED if shown <= max_questions else DEFERRED
     return qs, skipped
@@ -442,7 +460,8 @@ def note_agent_check(state_dir: Path, q: dict, on: bool) -> None:
     merge with the text that keeps both rests that text of the fact that stays."""
     merged = q.get("section") == "duplicate" and q.get("answer") == "yes" and q.get("text")
     fid = holographic.sides(q, q["text"])[0].get("fact_id") if merged else q.get("fact_id")
-    if q.get("by") != AGENT or (q.get("section") not in (*RESTING, "outcome") and not merged) or fid is None:
+    if q.get("by") != AGENT or (
+            q.get("section") not in (*RESTING, "outcome", "said_otherwise") and not merged) or fid is None:
         return
     now = datetime.now().astimezone()
     data = {k: rec for k, rec in _rests(state_dir).items() if _fresh(rec, now) and rec.get("qid") != q.get("qid")}
@@ -526,13 +545,9 @@ UNBACKED_DAYS = 30  # a check put off by partial coverage is dropped after them
 
 
 def _not_mine(q: dict, text: str | None):
-    """"Not my answer": a change or a correction it made is undone (holographic-memory's memory_revert undoes the
-    fact's last one — the agent shows its history first); anything else cannot be undone by a call."""
-    about = q.get("about") or {}
-    if about.get("answer") in ("changed", "wrong") and q.get("fact_id") is not None and \
-            (q.get("provider") or providers.DEFAULT) == providers.DEFAULT:
-        return {"tool": "memory_revert", "args": {"fact_id": q["fact_id"]}}
-    return NOTHING
+    """"Not my answer": what it did is undone where the store can (a change, a correction, an end); anything else cannot
+    be undone by a call."""
+    return providers.for_question(q).undo_call(q.get("about") or {}, q.get("fact_id"))
 
 
 UNBACKED = {"mine": NOTHING, "not-mine": _not_mine}  # only the person answers (not in AGENT_ANSWERS)
@@ -575,7 +590,8 @@ def unbacked_answers(previous: dict | None, times: list[float], sessions_complet
         ids = sorted(fact_ids(q))
         waiting.append({"fact_id": (q.get("keep") or {}).get("fact_id") or (ids[0] if ids else None),
                         "about": {"qid": q["qid"], "night": previous.get("generated_at"), "section": q.get("section"),
-                                  "answer": q.get("answer"), "decided_at": q.get("decided_at")}})
+                                  "answer": q.get("answer"), "decided_at": q.get("decided_at"),
+                                  **({"version_id": q["left_version"]} if q.get("left_version") is not None else {})}})
     put_off = []
     for item in waiting:
         at = _stamp(item["about"]["decided_at"])
@@ -644,6 +660,8 @@ def decide(q: dict, answer: str, text: str | None = None, by_agent: str | None =
         raise ValueError(f"{q['qid']} is gone: its message changed or went since the night; nothing to answer")
     if q.get("section") == "new_candidate" and answer != "save":
         text = None  # only a fact to save is worded; any other text would keep the person's words here
+    if q.get("status") in CLOSED:
+        raise ValueError(f"{q['qid']} is already {q['status']} ({q.get('answer')}); 'dreamem undo {q['qid']}' first")
     if answer == LATER:
         q["status"], q["answer"] = SHOWN, None
         if q.get("section") == "new_candidate":
@@ -653,8 +671,6 @@ def decide(q: dict, answer: str, text: str | None = None, by_agent: str | None =
     table = {"unbacked": UNBACKED, "exchange": EXCHANGE}.get(q.get("section")) or writer.answers(q["section"])
     if answer not in table:
         raise ValueError(f"{q['qid']} ({q['section']}) takes: {', '.join([*table, LATER])}")
-    if q.get("status") in CLOSED:
-        raise ValueError(f"{q['qid']} is already {q['status']} ({q.get('answer')}); 'dreamem undo {q['qid']}' first")
     if by_agent is not None:
         _agent_may(q, answer, writer, text)
     action = table[answer]
@@ -707,10 +723,13 @@ def to_apply(q: dict) -> bool:
     return bool(q.get("call") or q.get("calls") or q.get("edit"))
 
 
-def applied(q: dict, result: str | None = None, fact_id: int | None = None) -> None:
+def applied(q: dict, result: str | None = None, fact_id: int | None = None, left_version: int | None = None) -> None:
+    """*left_version*: the version the call left the fact at, for an undo that touches nothing later."""
     if q.get("status") != DECIDED or not to_apply(q):
         raise ValueError(f"{q['qid']} has no decided call to mark applied (status {q.get('status')})")
     q["status"], q["result"] = APPLIED, result
+    if left_version is not None:
+        q["left_version"] = left_version
     if (q.get("edit") or {}).get("action") == "delete":
         # The note is gone at the person's word: its text leaves this file too (path and name stay, to say which).
         for k in ("content", "other_content", "note_content", "conflicts", "why"):
@@ -746,7 +765,8 @@ def failed(q: dict, reason: str) -> None:
 
 def undo(q: dict) -> None:
     """Cancel the recorded decision (memory is not touched: a call already made is undone with memory_revert)."""
-    for k in ("answer", "text", "call", "calls", "edit", "decided_at", "result", "failure", "by", "verified"):
+    for k in ("answer", "text", "call", "calls", "edit", "decided_at", "result", "failure", "by", "verified",
+              "left_version"):
         q.pop(k, None)
     q["answer"] = None
     q["status"] = SHOWN

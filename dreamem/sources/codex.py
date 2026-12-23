@@ -59,6 +59,36 @@ def _stem(path: Path) -> str:
     return name[: -len(".jsonl.zst")] if name.endswith(".jsonl.zst") else name[: -len(".jsonl")]
 
 
+def _whole(handle) -> bool:
+    """Whether the zstd file ends where its last frame does. The reader ends one cut between two blocks as if it were
+    whole, so the frame's own marks are walked: headers only, nothing is unpacked. Leaves *handle* at the start."""
+    try:
+        size, at = handle.seek(0, io.SEEK_END), 0
+        while at < size:
+            handle.seek(at)
+            head = handle.read(18)  # the longest frame header
+            if head[1:4] == b"\x2a\x4d\x18" and 0x50 <= head[0] <= 0x5F:  # a skippable frame: its size, then that much
+                at += 8 + int.from_bytes(head[4:8], "little")
+                continue
+            checksum = _zstd.get_frame_parameters(head).has_checksum
+            at += _zstd.frame_header_size(head)
+            last = False
+            while not last:
+                handle.seek(at)
+                block = handle.read(3)
+                if len(block) < 3:
+                    return False
+                bits = int.from_bytes(block, "little")
+                last = bool(bits & 1)
+                at += 3 + (1 if bits >> 1 & 3 == 1 else bits >> 3)  # a run of one byte holds just it
+            at += 4 if checksum else 0
+        return at == size and size > 0
+    except _zstd.ZstdError:
+        return False
+    finally:
+        handle.seek(0)
+
+
 def _open(plain: Path | None, packed: Path | None, cov: Coverage):
     """A binary stream of the session's lines — the plain file, or the compressed one decompressed as it is read —
     or None when it cannot be read (the coverage says why). Never read whole: a rollout may be hundreds of megabytes."""
@@ -83,7 +113,14 @@ def _open(plain: Path | None, packed: Path | None, cov: Coverage):
     except OSError:
         cov.partial("unreadable")
         return None
-    return io.BufferedReader(_zstd.ZstdDecompressor().stream_reader(handle, closefd=True))
+    try:
+        if not _whole(handle):
+            cov.partial("bad_zstd")  # what it still holds is read all the same
+    except OSError:
+        handle.close()
+        cov.partial("unreadable")
+        return None
+    return io.BufferedReader(_zstd.ZstdDecompressor().stream_reader(handle, read_across_frames=True, closefd=True))
 
 
 def _lines(stream, cov: Coverage):

@@ -289,7 +289,7 @@ def test_an_answer_names_the_store_and_the_version_shown(world):
     assert todo["check"] == {"database": str(world.db)}
 
 
-@pytest.mark.parametrize("answer, tool", [("yes", "memory_feedback"), ("no", "memory_feedback"),
+@pytest.mark.parametrize("answer, tool", [("yes", "memory_feedback"), ("no", "memory_end"),
                                           ("wrong", "memory_correct"), ("forget", "memory_forget"),
                                           ("reject", "memory_feedback")])
 def test_every_write_carries_expect_of_the_version_shown(world, answer, tool):
@@ -410,8 +410,8 @@ def test_a_fact_changed_during_the_pass_is_not_asked_with_the_new_version(world,
 
 def test_forget_sweep_cleans_the_nights_output_even_without_a_question(world):
     """PR #1 review: a forgotten fact that never became a question must leave dream.json too."""
-    text = "Поставщик муки Колос привозит мешки по четвергам"
-    fid = world.fact(text, origin="said", days_old=2)  # a person said it: no question, but in the engine's output
+    text = "Встреча с поставщиком муки Колос 5 ноября 2026"
+    fid = world.fact(text, origin="said", days_old=2)  # a past event: no question, but in the engine's output
     doc = night(world)
     assert not [q for q in doc["questions"] if q.get("fact_id") == fid]
     assert text.encode() in world.our_bytes()

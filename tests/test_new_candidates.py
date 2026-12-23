@@ -72,9 +72,10 @@ def test_save_adds_the_worded_fact_and_then_keeps_only_its_id(world):
     assert review.decide(world.homes, q["qid"], "save", text=fact, out=printed.append) == 0
     todo = json.loads(printed[0])
     assert todo["call"] == {"tool": "memory_add", "args": {"content": fact, "origin": "said"}}
-    assert review.mark(world.homes, q["qid"], "applied", fact_id=77, out=lambda *_: None) == 0
+    fid = world.fact(fact, origin="said", days_old=0)  # what the store does with the printed call
+    assert review.mark(world.homes, q["qid"], "applied", fact_id=fid, out=lambda *_: None) == 0
     after = next(x for x in world.questions()["questions"] if x["qid"] == q["qid"])
-    assert after["status"] == questions.APPLIED and after["fact_id"] == 77
+    assert after["status"] == questions.APPLIED and after["fact_id"] == fid
     assert "Тбилиси".encode() not in world.our_bytes()  # neither the clause nor the worded fact stays
     assert candidates_of(night(world)) == []  # recorded: not offered again
 
@@ -202,7 +203,8 @@ def _saved_after_a_failure(world, reason):
     review.decide(world.homes, q["qid"], "save", text="Анна живёт в Тбилиси.", out=quiet)
     review.mark(world.homes, q["qid"], "failed", detail=reason, out=quiet)
     review.decide(world.homes, q["qid"], "save", text="Анна живёт в Тбилиси.", out=quiet)
-    review.mark(world.homes, q["qid"], "applied", fact_id=77, out=quiet)
+    fid = world.fact("Анна живёт в Тбилиси.", origin="said", days_old=0)  # what the store does with the call
+    assert review.mark(world.homes, q["qid"], "applied", fact_id=fid, out=quiet) == 0
     return q
 
 

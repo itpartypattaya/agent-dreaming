@@ -70,8 +70,9 @@ Questions come in this order: what may be wrong in memory now, then what may be 
 | **Look like one fact — merge?** (`duplicate`) | two facts say the same thing in other words | «Supplier brings beans on Tuesdays» and «Beans arrive Tuesday mornings» | yes · not-duplicates |
 | **Similar MCP observations** (`external_duplicate`) | two observations of the same entity look alike | two descriptions of the same coffee shop | drop-copy · keep-both |
 | **Conflicts with memory** (`conflict`) | a fact and a memory note or `CLAUDE.md` speak of one thing with other numbers, or one negates the other | a fact says 9 pm, a note says 10 pm | changed · outdated · wrong · keep · when the other side is a Claude Code note: note-changed · note-outdated |
+| **You said otherwise since** (`said_otherwise`) | a newer message of yours gives the same thing another number, negates it, or says what replaced it («X, not Y», «вместо Y»); up to 3 a night | a fact says «lives in Lisbon», you wrote «we live in Porto now, not in Lisbon» | changed · outdated · wrong · keep |
 | **An answer that used it went wrong** (`outcome`) | an agent reported in holographic-memory's journal that an answer built on this fact was corrected as stale | the agent was told the office moved | keep · outdated · changed · wrong · forget |
-| **Not mentioned for long — still true?** (`fact_decay`) | nobody has said it for the window (30 days) | a project deadline from last month | keep · outdated · changed · wrong · forget |
+| **Not mentioned for long — still true?** (`fact_decay`) | nobody mentioned it, and: an agent's or an unsourced fact recall never offered — after a month; one you said or confirmed, or that recall has offered — after 90 days without a change or a confirmation, one a night (never a preference) | a project deadline from last month | keep · outdated · changed · wrong · forget |
 | **Corroborated, unconfirmed** (`review`) | your conversations agree with it, but nobody said it is so | a fact of unknown origin | yes · no · outdated · changed · wrong · forget · reject |
 | **An agent stored this, nobody confirmed** (`new_fact`) | an agent wrote it lately on its own conclusion | «Prefers short answers» | yes · no · outdated · changed · wrong · forget · reject |
 | **People keep saying it** (`promotion`) | you said it on different days | you mentioned the same habit three times | yes · no · outdated · forget |
@@ -92,7 +93,7 @@ Any question also takes **later**. What each answer does in memory:
 - **not-duplicates** — the pair is never offered again.
 - **drop-copy** / **keep-both** — for MCP observations, delete only the second exact observation or leave both;
   the server has no merge or history, and both texts must still match before the call.
-- **no** — for an unconfirmed fact: marked unhelpful; for a possible new fact: asked again in a month at the earliest.
+- **no** — for an unconfirmed fact: it ends (`memory_end`: not recalled any more, history kept, `memory_revert` brings it back); for a possible new fact: asked again in a month at the earliest.
 - **never** / **not-a-fact** / **already-stored** — a possible new fact is not offered again (the last two are the agent's own verdicts, never shown to you).
 
 What is not asked again: a fact whose current text you confirmed is never offered as "mark as confirmed?" (a new text

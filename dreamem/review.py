@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 from . import bridge, candidates, config, engineapi, notes, providers, questions, report
+from . import said as said_otherwise
 from .fsutil import read_json, write_json, write_private
 from .lock import Lock
 from .paths import Homes
@@ -103,6 +104,7 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
     with Lock(homes.lock, wait=10):
         shown_any = False
         payload = []
+        hidden: dict[str, int] = {}
         key = None
         settings = config.load(homes)[0]
         excluded = candidates.exclusions(settings)
@@ -111,9 +113,14 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
             doc = _load(homes, name)
             prov = providers.get(doc.get("provider"), doc.get("store"), homes.profile(name) / "state")
             gone = prov.gone() if doc.get("store") else set()
+            # The store cannot say what was forgotten since: a text of it is not printed on a guess.
+            blind = bool(doc.get("store")) and not prov.readable()
             changed = False
             visible = []
             for q in doc["questions"]:
+                if blind and questions.fact_ids(q):
+                    hidden[name] = hidden.get(name, 0) + (q["status"] in questions.OPEN)
+                    continue
                 if gone & questions.fact_ids(q):
                     if q.get("failure") != "forgotten":  # an answered one too: its account of a check may quote it
                         if q["status"] in questions.OPEN:
@@ -137,6 +144,14 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
                         questions.gone(q)
                         changed = True
                         continue
+                if q["section"] == "said_otherwise" and q["status"] in questions.OPEN:
+                    key = key or candidates.salt(homes)
+                    words = said_otherwise.sentence_of(homes, key, q)
+                    if words is None or engineapi.classify(words) or any(p.search(words) for p in excluded):
+                        questions.gone(q)
+                        changed = True
+                        continue
+                    view = {**q, "said_text": words}
                 if q["status"] == questions.GENERATED:
                     q["status"] = questions.SHOWN
                     changed = True
@@ -151,6 +166,10 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
         if as_json:
             out(json.dumps(payload, ensure_ascii=False, indent=1))
             return 0
+        for name, n in hidden.items():
+            if n:
+                out(f"Profile {name}: {n} question(s) about facts not shown — the store cannot be read now, so what was "
+                    f"forgotten since the night is unknown ({_load(homes, name).get('store')}).")
         from . import install  # here: only this line needs it
 
         if not install.pass_starters(homes):  # after the plugin lost its hooks (0.8), say so where a review starts
@@ -303,6 +322,8 @@ def decide(homes: Homes, qid: str, answer: str, *, text: str | None = None, prof
                     questions.answer_candidate(state_dir, q, True)
                 questions.answer_pair(state_dir, q, True)
                 if not questions.to_apply(q):
+                    said_otherwise.answer(state_dir, q, True)
+                if not questions.to_apply(q):
                     questions.note_agent_check(state_dir, q, True)
         except (OSError, ValueError) as exc:
             questions.undo(q)
@@ -316,8 +337,44 @@ def decide(homes: Homes, qid: str, answer: str, *, text: str | None = None, prof
         return 0
 
 
+DETAIL_CHARS = 300
+HIDDEN_DETAIL = "not kept: it held a secret or an instruction to an agent"
+
+
+def _detail(text: str | None) -> str | None:
+    """What a tool said, as it may be kept and printed again: screened like every other text, and short."""
+    if text is None:
+        return None
+    text = " ".join(str(text).split())
+    if engineapi.classify(text):
+        return HIDDEN_DETAIL
+    return text if len(text) <= DETAIL_CHARS else text[:DETAIL_CHARS] + "…"
+
+
+def _stored_as(q: dict, head: dict | None) -> str | None:
+    """Why the fact named by `applied --fact-id` is not the one saved, or None. memory_add may answer with a fact and
+    store nothing (`stored: false`): the text is a past version of it, or was merged into another."""
+    if not head or head.get("status") not in (None, "current"):
+        return "memory holds no such fact now"
+    if not questions.same_text(head.get("content"), q.get("text")):
+        return "it says something else now: memory_add stored nothing (its answer has \"stored\": false)"
+    return None
+
+
+def _left_version(q: dict, head: dict | None) -> int | None:
+    """The version the answer's call left the fact at — only when the store shows what the answer did. Else None: an undo
+    must never be held to a version some other change made."""
+    if not head:
+        return None
+    tool = (q.get("call") or {}).get("tool")
+    done = head.get("status") == "ended" if tool == "memory_end" else \
+        tool in ("memory_change", "memory_correct") and questions.same_text(head.get("content"), q.get("text"))
+    return head.get("version_id") if done else None
+
+
 def mark(homes: Homes, qid: str, what: str, *, detail: str | None = None, profile: str | None = None,
          fact_id: int | None = None, out=print) -> int:
+    detail = _detail(detail)
     with Lock(homes.lock, wait=10):
         try:
             name = _which(homes, qid, profile)
@@ -331,15 +388,26 @@ def mark(homes: Homes, qid: str, what: str, *, detail: str | None = None, profil
                 if q.get("section") == "new_candidate" and fact_id is None and \
                         providers.for_question(q).needs_fact_id:
                     raise ValueError(f"{q['qid']}: give the new fact's id from memory_add: --fact-id N")
-                questions.applied(q, detail, fact_id)
+                writer = providers.for_question(q, homes.profile(name) / "state")
+                about = fact_id if q.get("section") == "new_candidate" else q.get("fact_id")
+                head = writer.heads([about]).get(int(about)) if about is not None and writer.readable() else None
+                if q.get("section") == "new_candidate" and writer.needs_fact_id and q.get("status") == questions.DECIDED \
+                        and writer.readable():
+                    wrong = _stored_as(q, head)
+                    if wrong:
+                        raise ValueError(f"{q['qid']}: fact #{fact_id} is not what was to be saved — {wrong}. Follow the "
+                                         f"hint memory_add gave, or: dreamem failed {q['qid']} --reason \"not stored\"")
+                questions.applied(q, detail, fact_id, left_version=_left_version(q, head))
                 questions.answer_candidate(homes.profile(name) / "state", q, True)
                 questions.note_agent_check(homes.profile(name) / "state", q, True)
                 questions.answer_outcomes(homes.profile(name) / "state", q, True)
+                said_otherwise.answer(homes.profile(name) / "state", q, True)
             elif what == "failed":
                 # The memory still holds what it held: an outcome's reports are not answered (before 0.9.0 they
                 # stayed answered, and the question never came back).
                 questions.answer_outcomes(homes.profile(name) / "state", q, False)
                 questions.note_agent_check(homes.profile(name) / "state", q, False)
+                said_otherwise.answer(homes.profile(name) / "state", q, False)
                 questions.failed(q, detail or "failed")
                 if q.get("section") == "duplicate" and q.get("proposal"):
                     engineapi.close_proposal(homes.profile(name) / "state", q["proposal"], "stale")
@@ -352,6 +420,7 @@ def mark(homes: Homes, qid: str, what: str, *, detail: str | None = None, profil
                 questions.answer_outcomes(state_dir, q, False)
                 questions.answer_candidate(state_dir, q, False)
                 questions.answer_pair(state_dir, q, False)
+                said_otherwise.answer(state_dir, q, False)
                 questions.note_agent_check(state_dir, q, False)
                 questions.undo(q)
         except ValueError as exc:

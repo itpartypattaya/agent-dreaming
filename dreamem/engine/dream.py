@@ -2477,6 +2477,23 @@ def confirmed_facts(db):
         return None
 
 
+def last_confirmations(db):
+    """{fact_id: when a person last confirmed it} (empty without the table). Read-only."""
+    if not db or not os.path.exists(db):
+        return {}
+    try:
+        conn = _conn(db)
+        try:
+            if not _table_columns(conn, "fact_confirmations"):
+                return {}
+            rows = conn.execute("SELECT fact_id, max(confirmed_at) FROM fact_confirmations GROUP BY fact_id").fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        return {}
+    return {fid: when for fid, at in rows if (when := _parse_ts(at)) is not None}
+
+
 _NOT_READ = object()  # "the caller did not read the confirmations" (not the YAML scanner's _UNREAD)
 
 
@@ -3695,6 +3712,29 @@ def _decay_candidates(safe, window_days):
                 and not s["in_memory"])]
 
 
+# What the rule above never reaches: a fact the person said or confirmed (it starts above 0.5) and one that recall has
+# offered (the store keeps how often, not when). Silence says little about such a fact, so it is asked about after three
+# months without a new text, a confirmation or a mention in the messages still kept, and one a night: a store of a year
+# would otherwise ask of nothing else. A preference is not asked about: nobody repeats a rule that is being kept.
+LONG_SILENT_DAYS = 90
+LONG_SILENT_CAP = 1
+
+
+def _long_silent(safe, confirmed_at, now, taken=frozenset()):
+    """Facts silent for LONG_SILENT_DAYS that `_decay_candidates` leaves out, the longest silent first; each with
+    `silent_days`."""
+    out = []
+    for s in safe:
+        if s["fact_id"] in taken or s["meta"]["mentions"] or s["in_memory"] or s.get("category") == "user_pref":
+            continue
+        at = confirmed_at.get(s["fact_id"])
+        silent = min(s["meta"]["days_old"], (now - at).total_seconds() / 86400 if at else 9999)
+        if silent > LONG_SILENT_DAYS:
+            out.append({**s, "silent_days": int(silent)})
+    out.sort(key=lambda s: -s["silent_days"])
+    return out
+
+
 def _new_themes(messages, window_days, facts, memory_text):
     """Recurring themes of the window that no fact and no memory entry holds yet; a suspicious sample hidden."""
     facts_text = " ".join(_norm(f["content"]) for f in facts)
@@ -3732,8 +3772,8 @@ BUCKETS = ("new_facts", "fact_decays", "conflicts", "promotions", "trust_feedbac
 
 class DecisionInputs(namedtuple("DecisionInputs", "now today window_days rules facts messages by_store memory_text "
                                 "staged_text pending_writes rejected recent_confirmations feedback_floor "
-                                "fact_source seen messages_unavailable confirmed notes_text",
-                                defaults=(None, ""))):
+                                "fact_source seen messages_unavailable confirmed notes_text confirmed_at",
+                                defaults=(None, "", types.MappingProxyType({})))):
     """Everything the night's decisions read from the world, read once. `_decide` reads nothing else — no clock,
     database, environment or file; it reads the settings, which must not change while it runs
     (`settings_fingerprint`). `seen` is a copy: deciding never marks anything shown. `recent_confirmations`: a
@@ -3764,7 +3804,8 @@ def load_inputs(window_days, memory, messages, rejected_state_path=None, seen=No
         feedback_floor=feedback_floor(source), fact_source=source,
         seen=copy.deepcopy(seen or {}), messages_unavailable=False,
         confirmed=None if confirmed is None else frozenset(confirmed),
-        notes_text=MEMORY_ENTRY_DELIMITER.join(memory.notes))
+        notes_text=MEMORY_ENTRY_DELIMITER.join(memory.notes),
+        confirmed_at=types.MappingProxyType(last_confirmations(fact_store_path()) if source == "holographic" else {}))
 
 
 class Decisions(namedtuple("Decisions", "scored suppressed quarantined expired expired_ids new_facts_window "
@@ -3840,8 +3881,10 @@ def _decide(inputs, vetoes=frozenset()):
     # durable memory, minus what was shown within the cooldown (before the cap,
     # so suppressed candidates do not take slots from unseen ones).
     new_facts_window = [s for s in safe if s["meta"]["days_old"] <= window_days]
+    # What a person said or confirmed is not asked about ("an agent stored this — is it right?"), and leaves before
+    # the cap: thirty such facts of a busy week held back the agent's one conclusion for good.
     new_facts_pending = [s for s in new_facts_window
-                         if not s["in_memory"] and not s["staged"]]
+                         if not s["in_memory"] and not s["staged"] and s.get("origin") not in ("said", "confirmed")]
     new_facts = unseen(new_facts_pending, seen_new_facts, now)
     new_facts_suppressed = len(new_facts_pending) - len(new_facts)
     new_facts.sort(key=lambda s: (s["meta"]["days_old"], -s["score"]))
@@ -3884,6 +3927,10 @@ def _decide(inputs, vetoes=frozenset()):
         [s for s in askable if s["fact_id"] not in rested_confirmed], window_days)
     decays = unseen(decays_pending, seen_fact_decays, now)
     decays_suppressed = len(decays_pending) - len(decays)
+    if source == "holographic" and not inputs.messages_unavailable:
+        silent = _long_silent([s for s in askable if s["fact_id"] not in rested_confirmed], inputs.confirmed_at, now,
+                              taken={s["fact_id"] for s in decays_pending})
+        decays += unseen(silent, seen_fact_decays, now)[:LONG_SILENT_CAP]
     decays.sort(key=lambda s: -s["meta"]["days_old"])
 
     # Rejected facts the store still trusts: offer the one call that teaches
@@ -3912,7 +3959,9 @@ def _decide(inputs, vetoes=frozenset()):
     confirm_pending = confirm_items(safe, all_messages, by_store, source, rules=inputs.rules, now=now,
                                     veto=vetoes, rested=inputs.recent_confirmations,
                                     counted=counted["confirm"])
-    confirm_pending = [c for c in confirm_pending if c.get("fact_id") not in rested_ids]
+    # Confirmed once is confirmed while the text stands, however long ago (as for a promotion).
+    confirm_pending = [c for c in confirm_pending if c.get("fact_id") not in rested_ids
+                       and c.get("fact_id") not in (inputs.confirmed or ())]
     confirm = unseen(confirm_pending, seen_confirm, now, key=_feedback_key)[:CONFIRM_CAP]
 
 
@@ -4435,6 +4484,8 @@ def _why(s):
         bits.append(f"{m['mentions']} mention(s) in {m['ref_days']} day(s)")
     if m["rc"]:
         bits.append(f"{m['rc']} retrieval(s)")
+    if s.get("silent_days"):
+        bits.append(f"nothing new about it for {s['silent_days']} days")
     return "; ".join(bits)
 
 

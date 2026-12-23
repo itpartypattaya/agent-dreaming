@@ -63,6 +63,10 @@ class Provider:
         """{fact_id: {version_id, content, origin, status[, locator]}} as the store holds them now."""
         return {}
 
+    def readable(self) -> bool:
+        """Whether the store can be read now, so that ``gone`` means what it says."""
+        return True
+
     def gone(self) -> set[int]:
         """Facts forgotten (or removed) since: a question about one is never shown again."""
         return set()
@@ -73,6 +77,11 @@ class Provider:
     def coverage(self) -> dict | None:
         """``{"status": "partial", …}`` when the store could be read only in part (after ``facts``)."""
         return None
+
+    def standing(self) -> dict[int, float]:
+        """{fact_id: when its text was written or last confirmed} — what a message must be newer than to speak against
+        it. Empty when the system keeps no such times: nothing is compared then."""
+        return {}
 
     def current_texts(self) -> list[str]:
         return [t for _, t in self.current_facts()]
@@ -85,6 +94,11 @@ class Provider:
         """{answer: action} this system can carry out for *section*. An action is NOTHING, REJECT, NOT_DUPLICATES or
         ``f(q, text)`` returning a call ``{"tool", "args"}``, a list of calls made in that order, or ``{"edit": …}``."""
         return {}
+
+    def undo_call(self, about: dict, fact_id) -> dict | None:
+        """The call that takes back an answer recorded as the person's (*about*: its section, answer and the version it
+        left), or None when this system has none."""
+        return None
 
     def reject_call(self, q: dict) -> dict | None:
         """The call that goes with "never ask again", if the system can record that a fact is not useful."""
