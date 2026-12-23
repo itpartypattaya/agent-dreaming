@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-dreaming"
-version = "0.12.1"
+version = "0.12.2"
 description = "A nightly, read-only memory review for Claude Code, Codex CLI and Antigravity: what people really said, checked against the facts agents stored"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -21,7 +21,7 @@ dependencies = [
 # holographic-memory: the calls the review prints are made against the real store (tests/test_live_holomem.py). From GitHub:
 # the name on PyPI is another project's.
 dev = ["pytest>=8", "ruff>=0.6", "pyyaml>=6",
-       "holographic-memory @ git+https://github.com/itpartypattaya/holographic-memory@v0.21.0"]
+       "holographic-memory @ git+https://github.com/itpartypattaya/holographic-memory@v0.21.1"]
 
 [project.urls]
 Homepage = "https://github.com/itpartypattaya/agent-dreaming"

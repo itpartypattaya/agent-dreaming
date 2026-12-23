@@ -17,11 +17,14 @@ PLAIN = ["Пароль пользователя alex2024 сброшен", "Ancho
 EVERYDAY = ["Пароль от Wi-Fi Марк хранит в KeePassXC2", "The wifi password is stored in KeePassXC2",
             "Пароль пользователя Alex2024 сброшен", "Номер заказа 4532 0151 1283 0366",
             "Карта лояльности Лента 2600123456789012", "Token address TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
-            "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3"]
+            "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
+            "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
 STILL = ["Пароль сервера Summer2024", "Password for Vera KittyCat2019", "Order paid with card 4111111111111111",
          "My Visa is 4111111111111111", "Пин-код телефона Веры 4821", "Credentials: VERA/KittyCat2019",
-         "Ключ шифрования файла AbC123xyz789QweRty456"]
+         "Ключ шифрования файла AbC123xyz789QweRty456",
+         # shaped like a name: the filter of 0.21.0 let these through
+         "Пароль сервера Summer2024 работает", "Пароль сервера Summer2024 сохрани", "Ключ шифрования проекта Bluebird2024Phoenix"]
 
 
 def test_the_copy_is_the_filter_of_the_memory_these_tests_run_with():
