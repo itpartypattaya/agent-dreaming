@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.3 — 2026-12-23
+
+- The filter of secrets is the one of holographic-memory 0.21.2. A project's key given with a colon, `=`, a dash or «это»
+  before it, the sentence going on after it, was not seen as a secret («Ключ шифрования проекта: … хранится в сейфе»), so
+  such a message was read in the night. The skill's text did not change.
+
 ## 0.12.2 — 2026-12-23
 
 - The filter of secrets is the one of holographic-memory 0.21.1. A password or a key shaped like a name, with the sentence
