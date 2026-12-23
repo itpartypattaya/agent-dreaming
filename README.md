@@ -255,8 +255,9 @@ dreamem install schedule --dry-run
 | `dreamem install claude-code\|codex\|antigravity\|schedule` | Hooks it into Codex or Antigravity; for Claude Code, the plugin commands and the daily task; `schedule`: the daily task alone. `--dry-run`, `--uninstall`; `--time HH:MM\|any` sets the dream time on the way. |
 | `dreamem hook session-start --client X [--async]` | What the CLIs' hooks call; not for you. |
 
-While a pass runs, the other commands wait ten seconds, then say so, do nothing and exit with code 3: run the same one again
-in a minute.
+While a pass runs, the commands of a review (`show`, `decide`, `applied`, `failed`, `undo`, `verify`) and `forget-sweep` wait
+ten seconds, a second `dreamem run` five; then they say so, do nothing and exit with code 3: run the same one again in a
+minute.
 
 The question ids look like `Q3-7f2a`: the tag is the night's, so an answer never lands on a question of a newer night.
 With several profiles, add `--profile <name>` when a command asks for it.

@@ -110,8 +110,101 @@ def test_a_question_about_a_forgotten_fact_takes_nothing_and_does_not_come_back(
     run.forget_sweep(world.homes, out=io.StringIO())
     code, text = printed(review.decide, world.homes, q["qid"], "yes") if act == "decide" else \
         printed(review.mark, world.homes, q["qid"], act)
-    assert code == 2 and "forgotten" in text
+    assert code == (1 if act == "decide" else 2) and "forgotten" in text  # 1: changed since the night, as elsewhere
     assert q["qid"] not in printed(review.show, world.homes)[1] and opened(world) == 0
+
+
+def test_an_answered_forget_leaves_the_questions_when_the_store_is_away(world):
+    """The project's disk was unplugged between `memory_forget` and `dreamem applied`."""
+    fid = world.fact(SECRET, origin="inferred", days_old=2)
+    (q,) = [q for q in night(world)["questions"] if q.get("fact_id") == fid]
+    review.decide(world.homes, q["qid"], "forget", out=quiet)
+    world.forget(fid)
+    away = world.db.with_suffix(".away")
+    world.db.rename(away)
+    code, text = printed(review.mark, world.homes, q["qid"], "applied", detail=SECRET)
+    assert code == 0 and "forget-sweep" in text  # what only the store can find is owed, and said
+    for name in ("questions.json", "report.md", "dream.json"):
+        path = world.homes.profile("global") / name
+        assert not path.exists() or SECRET.encode() not in path.read_bytes()
+    away.rename(world.db)
+    assert run.forget_sweep(world.homes, out=io.StringIO()) == 0
+    assert SECRET.encode() not in world.our_bytes()
+
+
+def test_a_forget_marked_applied_but_not_made_removes_nothing(world):
+    fid = world.fact(SECRET, origin="inferred", days_old=2)
+    (q,) = [q for q in night(world)["questions"] if q.get("fact_id") == fid]
+    review.decide(world.homes, q["qid"], "forget", out=quiet)
+    review.mark(world.homes, q["qid"], "applied", out=quiet)
+    assert (world.homes.profile("global") / "dream.json").exists()
+
+
+def test_a_reason_that_says_forgotten_does_not_pass_for_a_sweep(world):
+    fid = world.fact(SECRET, origin="inferred", days_old=2)
+    (q,) = [q for q in night(world)["questions"] if q.get("fact_id") == fid]
+    review.decide(world.homes, q["qid"], "yes", out=quiet)
+    review.mark(world.homes, q["qid"], "failed", detail="forgotten", out=quiet)
+    assert SECRET in printed(review.show, world.homes)[1]  # nobody forgot it: the question comes back
+    world.forget(fid)
+    review.show(world.homes, out=quiet)
+    assert SECRET.encode() not in world.our_bytes() and opened(world) == 0
+
+
+@pytest.mark.parametrize("section", ["new_fact", "duplicate"])
+def test_a_question_an_older_version_swept_is_closed_too(world, section):
+    """0.12 left it `failed`, and took a merge's two facts away with their ids."""
+    fid = world.fact(SECRET, origin="inferred", days_old=2)
+    doc = night(world)
+    world.forget(fid)
+    (q,) = doc["questions"]
+    for k in questions.FACT_WORDS:
+        q.pop(k, None)
+    q.update(section=section, status="failed", failure="forgotten", content=None)
+    if section == "duplicate":
+        q.pop("fact_id")
+    (world.homes.profile("global") / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert "No open memory questions" in printed(review.show, world.homes)[1]
+    assert opened(world) == 0
+
+
+def test_an_answer_about_a_fact_forgotten_after_it_was_shown_is_refused(world):
+    fid = world.fact(SECRET, origin="inferred", days_old=2)
+    (q,) = [q for q in night(world)["questions"] if q.get("fact_id") == fid]
+    review.show(world.homes, out=quiet)
+    world.forget(fid)  # another session
+    code, text = printed(review.decide, world.homes, q["qid"], "yes")
+    assert code == 1 and "forgotten" in text and "memory_feedback" not in text  # 1: changed since it was shown
+    assert SECRET.encode() not in world.our_bytes()
+
+
+def test_an_answer_whose_fact_was_forgotten_before_its_call_is_not_an_answer(world):
+    fid = world.fact(SECRET, origin="inferred", days_old=2)
+    (q,) = [q for q in night(world)["questions"] if q.get("fact_id") == fid]
+    review.decide(world.homes, q["qid"], "yes", out=quiet)
+    world.forget(fid)
+    review.show(world.homes, out=quiet)
+    assert "Answered" not in (world.homes.profile("global") / "report.md").read_text(encoding="utf-8")
+    assert questions.settled(questions.find(world.questions(), q["qid"])) is False
+
+
+def test_a_copy_that_cannot_be_deleted_is_said_not_a_crash(world, monkeypatch):
+    """On Windows a file another program holds open cannot be deleted."""
+    from pathlib import Path
+    fid = world.fact(SECRET, origin="inferred", days_old=2)
+    night(world)
+    world.forget(fid)
+    real = Path.unlink
+
+    def held(self, *a, **kw):
+        if self.name == "dream.json":
+            raise PermissionError(13, "in use")
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "unlink", held)
+    code, text = printed(review.show, world.homes)
+    assert code == 0 and "forget-sweep" in text and SECRET not in text
+    assert run.forget_sweep(world.homes, out=io.StringIO()) == 1
 
 
 # -- a command run during a pass --------------------------------------------------------------------------------------
@@ -204,6 +297,8 @@ def said(world, *lines):
     ("I have 2 dogs in my apartment", "I have 3 dogs in my apartment"),
     ("У меня дома живёт кот", "У меня дома живёт пёс"),
     ("Я ем мясо каждый день", "Я не ем мясо каждый день"),
+    ("I have a brother named Alexander", "I have a brother named Alexandra"),
+    ("Мой брат живёт в Новосибирске", "Мой брат живёт в Новороссийске"),
 ])
 def test_two_different_things_said_are_two_candidates(world, first, second):
     found = candidates.find(said(world, (first, days_ago(3)), (second, days_ago(1))), [], b"key")
@@ -238,6 +333,18 @@ def test_what_the_person_said_stays_over_an_agents_longer_conclusion(world):
     assert q["copy"]["covered"] is False and any("собак" in w for w in q["copy"]["extra_words"])
     code, text = printed(review.decide, world.homes, q["qid"], "yes", verified="сравнил оба текста")
     assert code == 2 and "собак" in text  # the agent may not drop, or slip in, what only the conclusion says
+
+
+@pytest.mark.parametrize("more, shown", [(" с 2019", "2019"), (", дом 12", "12")])
+def test_a_number_only_the_conclusion_says_is_shown_too(world, more, shown):
+    """holographic-memory refuses such a merge; the question must not look as if nothing would be lost."""
+    text = "Алексей живёт в Лиссабоне в районе Алфама с семьёй"
+    world.fact(text, origin="said", days_old=40)
+    world.fact(text + more, origin="inferred", days_old=3)
+    (q,) = [q for q in night(world)["questions"] if q["section"] == "duplicate"]
+    assert q["copy"]["covered"] is False and shown in q["copy"]["extra_words"]
+    assert shown in report.question_text(q).split("only the second has:")[1]
+    assert review.decide(world.homes, q["qid"], "yes", verified="сравнил оба текста", out=quiet) == 2
 
 
 def test_of_two_facts_the_person_said_the_fuller_one_stays(world):

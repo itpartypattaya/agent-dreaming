@@ -768,18 +768,20 @@ def forgotten(q: dict) -> bool:
 
 def forget(q: dict) -> None:
     """The question's fact was forgotten since the night: its words leave, and an open question ends. A decided "forget"
-    is carried out: that is what the store shows."""
+    is carried out: that is what the store shows. Any other answer whose call was not made never will be: it ends too."""
+    waiting = q["status"] == DECIDED and to_apply(q)
     for k in FACT_WORDS:
         q.pop(k, None)
     q["failure"] = FORGOTTEN
-    if q["status"] in OPEN:
-        q["status"] = GONE
-    elif q["status"] == DECIDED and q.get("answer") == "forget":
+    if waiting and q.get("answer") == "forget":
         q["status"] = APPLIED
+    elif waiting or q["status"] in OPEN:
+        q["status"] = GONE
 
 
 def failed(q: dict, reason: str) -> None:
-    q["status"], q["failure"] = FAILED, reason
+    # A reason is anybody's words; this one word is ours, and must not make an open question look swept.
+    q["status"], q["failure"] = FAILED, "not found" if reason == FORGOTTEN else reason
 
 
 def undo(q: dict) -> None:

@@ -237,9 +237,15 @@ def decide(homes: Homes, qid: str, answer: str, *, text: str | None = None, prof
             return 2
         doc = _load(homes, name)
         q = questions.find(doc, qid)
+        prov = providers.get(doc.get("provider"), doc.get("store"), homes.profile(name) / "state")
+        # In another session, after it was shown here. Only where "gone" means forgotten: an MCP observation that was
+        # reworded is gone as well, and its own check below says so.
+        gone = prov.gone() if prov.name == providers.DEFAULT and doc.get("store") and prov.readable() else set()
+        if gone & questions.fact_ids(q):
+            run.sweep_profile(homes, name, doc, prov, gone)
         if questions.forgotten(q):
-            out(f"error: {q['qid']} is about a fact forgotten since the night; there is nothing to answer")
-            return 2
+            out(f"error: {q['qid']} is about a fact forgotten since the night; nothing was recorded")
+            return 1
         if text and engineapi.classify(text):
             out("error: that text holds a secret or an instruction to an agent; nothing was recorded — "
                 "ask the person to say it without it")
@@ -424,9 +430,14 @@ def mark(homes: Homes, qid: str, what: str, *, detail: str | None = None, profil
         _save(homes, name, doc)
         if what == "applied" and q.get("answer") == "forget":  # its text is in our copies too: out now, not next night
             writer = providers.get(doc.get("provider"), doc.get("store"), homes.profile(name) / "state")
-            gone = writer.gone() if writer.readable() else set()
-            if gone and not run.sweep_profile(homes, name, doc, writer, gone)[1]:
-                out("a copy of the forgotten fact could not be removed from ~/.dreaming: run `dreamem forget-sweep`")
+            # The store away (a disk unplugged): the fact is known all the same; the engine's copies are found through
+            # the store only, so they are owed.
+            there = writer.readable()
+            gone = writer.gone() if there else questions.fact_ids(q)
+            clean = run.sweep_profile(homes, name, doc, writer, gone)[1] if gone else True
+            if not (there and clean):
+                out("a copy of the forgotten fact may be left in ~/.dreaming: run `dreamem forget-sweep` once the store "
+                    "can be read")
         out(f"{q['qid']}: {q['status']}")
         return 0
 

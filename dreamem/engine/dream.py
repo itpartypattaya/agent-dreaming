@@ -4211,7 +4211,9 @@ def duplicate_pairs_night(inputs, d, excluded_ids, seen, proposals_file, now, wr
         a, b = by_id[p["a"]], by_id[p["b"]]
         (keep, fk), (copy_, fc) = _keep_and_copy(a, b, _dup_features(a["content"]), _dup_features(b["content"]),
                                                  versions)
-        extra = sorted(fc.word_of[w] for w in fc.words - fk.words)
+        # Numbers and codes are not among the words; a store refuses the merge that would drop one.
+        extra = sorted({fc.word_of[w] for w in fc.words - fk.words} | (fc.anchors - fk.anchors)
+                       | (set(fc.codes) - set(fk.codes)))
         pairs.append({"pair_key": pair_key(a["content"], b["content"]), "keep": keep, "copy": copy_,
                       "covered": not extra, "extra_words": extra, "why": p["why"],
                       "containment": p["containment"]})

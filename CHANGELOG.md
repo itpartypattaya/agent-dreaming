@@ -7,12 +7,14 @@ and restart Claude Code for its plugin.
 
 - A fact you asked to forget leaves the dream's own copies at once: at `dreamem applied` after a "forget", and at the next
   `dreamem show` when it was forgotten elsewhere. Before, its text stayed in `dream.json` and `proposals.json` until the
-  next night or a `dreamem forget-sweep`. Its question ends, and no longer counts as open in the session's line.
+  next night or a `dreamem forget-sweep`. Its question ends, and no longer counts as open in the session's line; an answer
+  to one shown before the forget is refused.
 - A command run while a pass holds `~/.dreaming` says so and exits with code 3; it ended with a traceback.
 - Of two facts that look like one, the one you said or confirmed stays, also when an agent's conclusion is longer: what
-  only the conclusion says is shown, and is not merged without a text.
+  only the conclusion says, a number or a code too, is shown, and is not merged without a text.
 - "Dreaming <date>" and "Night of …" are your local date (a pass at 00:30 was yesterday's), and so are the days a possible
-  new fact was said on. "I have 2 dogs" and "I have 3 dogs" are two possible new facts, not one said on two days.
+  new fact was said on. "I have 2 dogs" and "I have 3 dogs", Alexander and Alexandra are two possible new facts, not one
+  said on two days.
 - Settings with a byte order mark (saved by Notepad) are read; settings in another encoding no longer end every command
   with a traceback. `dreamem status` and `dreamem run` name holographic-memory's settings they could not read.
 - A store whose path has a `#` in it: confirmations are read from it, and no empty file appears beside it.

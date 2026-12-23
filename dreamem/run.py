@@ -10,6 +10,7 @@ acknowledges, so its cooldowns are dropped the next night.
 """
 from __future__ import annotations
 
+import json
 import secrets
 import shutil
 import sys
@@ -415,26 +416,31 @@ def sweep_profile(homes: Homes, profile: str, doc: dict, prov, gone: set) -> tup
     """Take the facts in *gone* out of every copy this profile keeps; the caller holds the lock and has read *doc* and a
     readable store. (questions scrubbed, whether every copy could be cleaned)."""
     pdir = homes.profile(profile)
-    about = [q for q in doc["questions"] if gone & questions.fact_ids(q)]
-    fresh = [q for q in about if not questions.forgotten(q)]
-    for q in fresh:
+    # Swept once already, and left open: dreamem 0.12 and before did so (a merge's two facts went with their ids).
+    about = [q for q in doc["questions"] if gone & questions.fact_ids(q)
+             or questions.forgotten(q) and q["status"] in questions.OPEN]
+    before = json.dumps(about, sort_keys=True)
+    for q in about:
         questions.forget(q)
     waiting = doc.get("unaudited") or []  # checks a partial night put off
     doc["unaudited"] = [w for w in waiting if w["fact_id"] not in gone]
-    if fresh or len(doc["unaudited"]) != len(waiting):
+    if json.dumps(about, sort_keys=True) != before or len(doc["unaudited"]) != len(waiting):
         save_night(homes, profile, doc)
     questions.drop_rests(pdir / "state", gone)  # the agent's rests of a forgotten fact (digests of its text)
+    errors = []
     if gone & _fact_ids(read_json(pdir / "dream.json", {})):
         # The night's output holds facts that never became a question too: removed whole, it is a record.
-        (pdir / "dream.json").unlink(missing_ok=True)
-    errors = None
+        try:
+            (pdir / "dream.json").unlink(missing_ok=True)
+        except OSError:  # Windows: another program holds it open
+            errors.append("dream.json")
     if doc.get("store") and prov.name == providers.DEFAULT:  # the engine's own sweep reads the store
         cfg = engine_config(store=Path(doc["store"]), settings={}, tz="UTC", min_trust=None)
-        errors = engine_forget_sweep(state_dir=pdir / "state", config=cfg).get("errors")
+        errors += engine_forget_sweep(state_dir=pdir / "state", config=cfg).get("errors") or []
     elif doc.get("store"):  # another system: what it no longer holds, swept from the engine's copies
         cfg = engine_config(store=None, settings={}, tz="UTC", min_trust=None, external=True)
-        errors = engine_forget_sweep(state_dir=pdir / "state", config=cfg, tombstones=gone,
-                                     facts=prov.facts() or []).get("errors")
+        errors += engine_forget_sweep(state_dir=pdir / "state", config=cfg, tombstones=gone,
+                                      facts=prov.facts() or []).get("errors") or []
     return len(about), not errors
 
 

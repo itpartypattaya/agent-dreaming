@@ -143,9 +143,10 @@ def _words(s: str) -> set[str]:
 
 
 def _said(s: str) -> str:
-    """What makes two clauses one candidate said again: every word of theirs, a short one («не», "cat") and a number too
-    — "2 dogs" and "3 dogs" are two things said."""
-    return " ".join(sorted({w if any(c.isdigit() for c in w) else w[:5] for w in re.findall(r"\w+", s.lower())}))
+    """What makes two clauses one candidate said again: the same words, whole, in any order — a short one («не», "cat"), a
+    number and an ending too: "2 dogs" and "3 dogs", Alexander and Alexandra are two things said. The same thing in
+    other words is offered twice: the review turns one down, and nothing is lost."""
+    return " ".join(sorted(set(re.findall(r"\w+", s.lower()))))
 
 
 def _passes(s: str, names: frozenset) -> bool:
