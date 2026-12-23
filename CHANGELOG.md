@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.11.3 — 2026-12-23
 
-Fixes from a full review of 0.11.2 together with holographic-memory 0.19.0.
+Fixes from a full review of 0.11.2 together with holographic-memory 0.19.0. No new setting. The skill's text changed: after
+the update run `dreamem install codex`, and restart Claude Code for its plugin.
 
 - A merge with the text that keeps both facts works when only the second names a path, a host, a code or a number. The
   merge was printed first and the new text second, so holographic-memory 0.12+ refused it, and the same question came
