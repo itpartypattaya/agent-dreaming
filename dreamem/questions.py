@@ -235,8 +235,11 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
         if note is None:
             skip("note_decay:unmapped")
             continue
+        # The engine's entry is the start of the note (or a line that says it is hidden: a secret, an instruction). An
+        # answer deletes or replaces the whole note, so the question holds all of it.
+        entry, whole = item.get("entry") or "", note.get("text") or ""
         qs.append({"section": "note_decay", "bucket": None, "seen_key": None, "entry_key": note["entry_key"],
-                   "note": {k: note.get(k) for k in NOTE_KEYS}, "content": item.get("entry"),
+                   "note": {k: note.get(k) for k in NOTE_KEYS}, "content": whole if whole.startswith(entry) else entry, "whole": True,
                    "why": item.get("reason"), "last_mention_days": item.get("last_mention_days")})
     for pair in note_pairs or []:
         a = pair["note"]
@@ -252,7 +255,7 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
         if q["section"] == "conflict" and notes:
             note = note_of(q.get("conflicts") or [], notes)
             if note is not None:
-                q["note"] = {k: getattr(note, k) for k in NOTE_KEYS}
+                q.update(note={k: getattr(note, k) for k in NOTE_KEYS}, note_content=note.text, whole=True)
     for item in unbacked or []:  # an answer recorded as the person's with no message or pick of theirs near it
         qs.append({"section": "unbacked", "bucket": None, "seen_key": None, "fact_id": item.get("fact_id"),
                    "about": item["about"], "store": store})
@@ -289,17 +292,11 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
 
 
 def note_of(hits: list[dict], notes: list):
-    """The Claude Code note a conflict's memory entry was cut from (its preview is the start of a chunk of it)."""
-    def flat(t):
-        return " ".join((t or "").split())
-    for hit in hits:
-        entry = flat(hit.get("entry")).rstrip("…").strip()
-        if len(entry) < 20:
-            continue
-        for n in notes:
-            if entry in flat(n.text):
-                return n
-    return None
+    """The Claude Code note a conflict was found in: the engine compares whole notes and names the one by the digest of
+    its text. Never by the preview: two notes may start alike, and the answer edits the file (review of 2026-12-23).
+    An entry that is hidden, or is not a note, has none."""
+    by_digest = {engineapi.entry_digest(n.text): n for n in reversed(notes)}
+    return next((by_digest[h["entry_digest"]] for h in hits if h.get("entry_digest") in by_digest), None)
 
 
 PAIRS_FILE = "note-pairs.json"  # in a profile's state: pairs of notes a person kept both of (digests only)
@@ -416,7 +413,8 @@ def rest_key(fact_id, text: str, conflicts=None) -> str:
     """The key of a rest the review agent earned: the fact, its exact text and — for a conflict — what it was set
     against: the memory entry (cut to 160 characters by the engine) and the numbers and negations that differ, which
     may stand past the cut. Another version, another text or a new contradiction is another key: asked again."""
-    sides = sorted(json.dumps(c, sort_keys=True, ensure_ascii=False) for c in conflicts or [])
+    sides = sorted(json.dumps({k: v for k, v in c.items() if k != "entry_digest"}, sort_keys=True, ensure_ascii=False)
+                   for c in conflicts or [])
     raw = "\x00".join([str(fact_id), str(text or ""), *sides])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
 
@@ -443,7 +441,7 @@ def note_agent_check(state_dir: Path, q: dict, on: bool) -> None:
     key and the fact's id only, never the words or the check (they may quote the fact); rests past their days go. A
     merge with the text that keeps both rests that text of the fact that stays."""
     merged = q.get("section") == "duplicate" and q.get("answer") == "yes" and q.get("text")
-    fid = (q.get("keep") or {}).get("fact_id") if merged else q.get("fact_id")
+    fid = holographic.sides(q, q["text"])[0].get("fact_id") if merged else q.get("fact_id")
     if q.get("by") != AGENT or (q.get("section") not in (*RESTING, "outcome") and not merged) or fid is None:
         return
     now = datetime.now().astimezone()
@@ -715,7 +713,7 @@ def applied(q: dict, result: str | None = None, fact_id: int | None = None) -> N
     q["status"], q["result"] = APPLIED, result
     if (q.get("edit") or {}).get("action") == "delete":
         # The note is gone at the person's word: its text leaves this file too (path and name stay, to say which).
-        for k in ("content", "other_content", "conflicts", "why"):
+        for k in ("content", "other_content", "note_content", "conflicts", "why"):
             q.pop(k, None)
     if q.get("section") == "new_candidate":
         # The fact now lives in memory; the person's words leave this file: only the new fact's id stays (so a forget
@@ -728,7 +726,7 @@ WORDS = ("text", "call", "calls", "edit", "result", "failure", "verified")
 # What of a question may hold a forgotten fact's text: removed when the fact is forgotten (or deleted) since. The
 # agent's account of its check is among them: it may quote the fact.
 FACT_WORDS = ("content", "keep", "copy", "why", "conflicts", "call", "calls", "edit", "text", "result", "note", "outcome",
-              "locator", "fact", "other", "other_content", "verified")  # what of a candidate may hold words: the fact, the call, tool answers
+              "locator", "fact", "other", "other_content", "note_content", "verified")  # what of a candidate may hold words: the fact, the call, tool answers
 
 
 def drop_words(q: dict) -> None:

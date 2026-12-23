@@ -205,7 +205,7 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
         note = by_text.get(entry.strip())
         if note is not None:
             index[i] = {"id": note.id, "project": note.project, "path": note.path, "name": note.name,
-                        "sha256": note.sha256, "entry_key": questions.entry_key(entry)}
+                        "sha256": note.sha256, "entry_key": questions.entry_key(entry), "text": note.text}
     coverage = data["coverage"]
     store_cov = prov.coverage()  # the store itself read only in part (a line cut off): no "still true?" tonight
     coverage_ok = all(c["status"] == COMPLETE for c in coverage.values()) and data["notes_ok"] and not store_cov

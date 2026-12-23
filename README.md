@@ -336,8 +336,8 @@ and records its answer with `dreamem decide Q <answer> --verified "<what it chec
   new text is `inferred` — the agent's conclusion, not your words — and rests too; an ended fact needs no rest.
 - **Duplicates**: the agent merges two facts it compared and found no contradiction in — the same people in the
   same roles, the same numbers, dates and places, nothing negated. When the second says something the first does
-  not (an IP, a day), it gives the text that keeps both (`yes --text`): the merge is followed by a
-  `memory_change` of the fact that stays, and dreamem refuses a merge that would drop words only the second has.
+  not (an IP, a day), it gives the text that keeps both (`yes --text`): a `memory_correct` sets it on the fact that
+  stays, then the two are merged, and dreamem refuses a merge that would drop words only the second has.
   Any doubt — yours. Deleting where nothing is kept (an MCP `memory` observation, a Claude Code note) only of the
   same text, and only while the kept side is as shown.
 - **Always yours**: forget, reject, no, wrong, "people keep saying it" and "said again" (their point is your

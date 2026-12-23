@@ -195,12 +195,13 @@ def test_a_merge_never_loses_what_only_the_second_fact_says():
         raise AssertionError("merged away the IP only the second fact had")
     both = "Домены живут на сервере app-box (10.0.0.7)"
     todo = questions.decide(dict(dup), "yes", both, by_agent=CHECKED)
-    merge, change = todo["calls"]
+    text, merge = todo["calls"]  # in this order: the store refuses a merge that would drop the IP (0.12)
+    assert text == {"tool": "memory_correct", "args": {"fact_id": 1, "content": both, "origin": "inferred",
+                                                       "expect": {"1": 4}}}
     assert merge["tool"] == "memory_merge" and merge["args"]["fact_id"] == 1 and merge["args"]["from"] == [2]
-    assert change == {"tool": "memory_change", "args": {"fact_id": 1, "content": both, "origin": "inferred",
-                                                        "expect": {"1": 4}}}
+    assert merge["args"]["expect"] == {"2": 9}  # the first fact has a new version by then
     by_person = questions.decide(dict(dup), "yes", both)  # the person may give the text too: then it is theirs
-    assert by_person["calls"][1]["args"]["origin"] == "said"
+    assert by_person["calls"][0]["args"]["origin"] == "said"
     covered = {**dup, "copy": {**more, "content": "Домены на сервере app-box", "covered": True}}
     assert questions.decide(covered, "yes", by_agent=CHECKED)["call"]["tool"] == "memory_merge"
     loc = {"entity": "Shop", "text": "t"}
@@ -374,8 +375,8 @@ def test_the_fact_kept_after_a_merge_with_both_texts_is_not_asked_about_the_next
     both = COFFEE[0] + " (зёрна)"
     review.decide(world.homes, dup["qid"], "yes", text=both, verified="one supplier, one day", out=quiet)
     kept = dup["keep"]["fact_id"]
+    world.correct(kept, both, origin="inferred")
     world.end(copy if kept == keep else keep)  # what memory_merge does to the copy, near enough for the night
-    world.correct(kept, both, origin="inferred")  # and memory_change to the fact that stays
     review.mark(world.homes, dup["qid"], "applied", out=quiet)
     assert not about(night(world), kept)
 

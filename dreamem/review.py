@@ -195,23 +195,30 @@ def _preference(homes: Homes, name: str, q: dict) -> int | None:
 
 def _agent_stale(homes: Homes, name: str, q: dict, answer: str) -> str | None:
     """What changed since the night that the agent's answer stands on, or None. A rewrite reads the fact again: its
-    check was of the text shown. A note dropped as a copy needs the kept side as it was shown too."""
+    check was of the text shown."""
     state_dir = homes.profile(name) / "state"
     if answer in questions.REWRITES and q.get("fact_id") is not None:
         now = providers.for_question(q, state_dir).heads([q["fact_id"]]).get(int(q["fact_id"]))
         if not now or now.get("version_id") != q.get("version_id"):
             return f"fact #{q['fact_id']} changed"
         q["origin"] = now.get("origin")  # what _agent_may judges by
-    if answer == "drop-note" and q.get("section") == "note_duplicate":
-        if q.get("other"):
-            if notes.file_sha256(q["other"].get("path") or "") != q["other"].get("sha256"):
-                return f"the note '{q['other'].get('name')}' changed"
-        elif q.get("fact"):
-            fid = q["fact"].get("fact_id")
-            writer = providers.get(q.get("provider"), q.get("store"), state_dir)
-            now = writer.heads([fid]).get(int(fid)) if fid is not None else None
-            if not now or now.get("status") not in (None, "current") or now.get("content") != q["fact"].get("content"):
-                return f"fact #{fid} changed"
+    return None
+
+
+def _kept_side_changed(homes: Homes, name: str, q: dict) -> str | None:
+    """A note is dropped because something else says the same: what changed about that other note or fact since the night
+    (or that it is gone), or None. Whoever answered: the person too was shown both, and the note has no history."""
+    if q.get("section") != "note_duplicate":
+        return None
+    if q.get("other"):
+        if notes.file_sha256(q["other"].get("path") or "") != q["other"].get("sha256"):
+            return f"the note '{q['other'].get('name')}' changed"
+    elif q.get("fact"):
+        fid = q["fact"].get("fact_id")
+        writer = providers.get(q.get("provider"), q.get("store"), homes.profile(name) / "state")
+        now = writer.heads([fid]).get(int(fid)) if fid is not None else None
+        if not now or now.get("status") not in (None, "current") or now.get("content") != q["fact"].get("content"):
+            return f"fact #{fid} changed"
     return None
 
 
@@ -258,7 +265,10 @@ def decide(homes: Homes, qid: str, answer: str, *, text: str | None = None, prof
                 out(f"error: {q['qid']}: only the person can answer this — fact #{mine} is stored as their preference "
                     "(user_pref); nothing was recorded, ask them")
                 return 2
-            stale = _agent_stale(homes, name, q, answer.strip().lower())
+        if q.get("status") not in questions.CLOSED:
+            said = answer.strip().lower()
+            stale = (_agent_stale(homes, name, q, said) if verified is not None else None) or \
+                (_kept_side_changed(homes, name, q) if said == "drop-note" else None)
             if stale:
                 questions.failed(q, "changed_since")
                 _save(homes, name, doc)
@@ -367,6 +377,13 @@ def verify(homes: Homes, qid: str, *, profile: str | None = None, out=print) -> 
         if not note.get("path") or not note.get("sha256"):
             out(f"error: {q['qid']} is not about a Claude Code note file")
             return 2
+        kept = _kept_side_changed(homes, name, q)
+        if kept:  # the note would be the only one left that says it
+            questions.failed(q, "changed_since")
+            _save(homes, name, doc)
+            out(f"{q['qid']}: changed — {kept} since the night: the note may be the only copy now; nothing to edit, the "
+                "question comes back if both still say the same")
+            return 1
         if notes.file_sha256(note["path"]) == note["sha256"]:
             out(f"{q['qid']}: ok — the note is as it was shown")
             return 0

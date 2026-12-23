@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+Fixes from a full review of 0.11.2 together with holographic-memory 0.19.0.
+
+- A merge with the text that keeps both facts works when only the second names a path, a host, a code or a number. The
+  merge was printed first and the new text second, so holographic-memory 0.12+ refused it, and the same question came
+  back every night. The text is set first (`memory_correct`), then the facts are merged. The keywords of both stay (the
+  second call used to clear them), and a review that stops between the two calls leaves both facts in memory.
+- `yes --text` with the second fact's own text keeps the second fact.
+- A Claude Code note is deleted as a copy only while the other note, or the fact, still says the same. This is checked
+  for the person's answers too, not only the agent's, and once more by `dreamem verify` right before the edit.
+- Texts are shown whole. A note was cut to 160 characters with no mark, and its answer deletes or replaces the file; a
+  note next to its copy was cut to 300, a fact to 400.
+- A conflict names the note it was found in. Of two notes that start with the same 160 characters the wrong one could be
+  named, and edited.
+- A question an earlier version asked about a note, from its first 160 characters, edits nothing: `dreamem run` asks it
+  again with the whole note.
+- The tests now make every printed call against a real holographic-memory store (`tests/test_live_holomem.py`).
+
 ## 0.11.2 — 2026-12-23
 
 Fixes only: no new setting, no change of the skill's text.
