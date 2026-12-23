@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.5 — 2026-12-24
+
+- The filter of secrets is the one of holographic-memory 0.21.4. A password said after the place it is kept in was not seen as a
+  secret («Пароль хранится в KeePassXC2, он …», "The password is stored in KeePassXC2, it is …"), so such a message was read in
+  the night. The skill's text did not change.
+
 ## 0.12.4 — 2026-12-24
 
 - The filter of secrets is the one of holographic-memory 0.21.3. A login and its password after what they open were not seen

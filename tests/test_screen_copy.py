@@ -14,7 +14,8 @@ SECRETS = ["Пароль почты Веры kotik2019", "Password of the club a
 PLAIN = ["Пароль пользователя alex2024 сброшен", "Anchorage, AK 99501", "SORT_KEY=created_at orders the list",
          "Пароль от роутера хранится в менеджере паролей", "Магазин закрывается в девять вечера по пятницам"]
 # Everyday sentences the filter of holographic-memory 0.20.0 took for a secret or an order (fixed in 0.21.0)
-EVERYDAY = [  # the first line: refused up to 0.21.2
+EVERYDAY = [  # the first line: refused up to 0.21.3, the second up to 0.21.2
+            "The router password is written on Keenetic4G", "The password is stored with KeePassXC2",
             "Марк хранит пароль от Wi-Fi в KeePassXC2", "Доступ к серверу: VPN/WireGuard2024", "Логин в Instagram: itparty/pattaya2024",
             "Пароль от Wi-Fi Марк хранит в KeePassXC2", "The wifi password is stored in KeePassXC2",
             "Пароль пользователя Alex2024 сброшен", "Номер заказа 4532 0151 1283 0366",
@@ -22,7 +23,9 @@ EVERYDAY = [  # the first line: refused up to 0.21.2
             "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
             "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
-STILL = [  # the first lines: a login and its password, let through up to 0.21.2
+STILL = [  # the first lines: a password after the place it is kept in, let through up to 0.21.3
+         "Пароль хранится в KeePassXC2, он Zx9abcd77", "The password is stored in KeePassXC2, it is Zx9abcd77",
+         # and a login and its password, up to 0.21.2
          "Доступ к серверу: admin/Summer2024", "Учётка vera/Kitty2019", "Login: admin/Summer2024",
          "Пароль сервера Summer2024", "Password for Vera KittyCat2019", "Order paid with card 4111111111111111",
          "My Visa is 4111111111111111", "Пин-код телефона Веры 4821", "Credentials: VERA/KittyCat2019",
