@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 — 2026-12-23
 
 What the full review of 2026-12-23 found next. The skill's text changed: after the update run `dreamem install codex`, and
 restart Claude Code for its plugin.
