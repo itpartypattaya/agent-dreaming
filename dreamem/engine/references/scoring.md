@@ -366,7 +366,8 @@ the dream.
 ## Output sections
 
 - **new_facts** — created/updated within `windows.themes_days`, no score gate,
-  minus `in_memory`, minus quarantine, minus shown within the cooldown; cap
+  minus `in_memory`, minus quarantine, minus shown within the cooldown, minus
+  what a person said or confirmed (before the cap, so it takes no place); cap
   `gates.new_facts_cap` (default 30, freshest first).
 - **promotions** — score ≥ min_score, corroboration gate, not in memory,
   not ephemeral. Each carries `why`, `evidence`, `nearest_entry`.
@@ -381,7 +382,10 @@ the dream.
 - **conflicts** — see above.
 - **fact_decays** — `retrieval_count==0` and `mentions==0`, older than
   2×window, `trust_score<=0.5`, not in memory → "seems unused" (never
-  auto-deleted). Cooldown 14 d.
+  auto-deleted). Cooldown 14 d. And one a night of the facts that rule leaves
+  out (said or confirmed by a person, or offered by recall): `mentions==0` and
+  no new text and no confirmation for 90 days, the longest silent first, never
+  `user_pref`.
 - **expired_events** — dated events whose date has passed. Read-only (never in
   `precheck.actionable_keys`, so they open no gate): they used to disappear from
   every section without a trace, which also swallowed durable facts that merely

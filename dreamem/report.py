@@ -11,6 +11,7 @@ SECTION_TITLE = {
     "duplicate": "look like one fact — merge?",
     "external_duplicate": "observations look alike — drop the second or keep both?",
     "conflict": "conflicts with what memory says",
+    "said_otherwise": "the person has said otherwise since — what holds now?",
     "outcome": "an answer that used it went wrong — still true?",
     "fact_decay": "not mentioned for long — still true?",
     "review": "corroborated, but nobody said it is so — confirm?",
@@ -80,6 +81,9 @@ def question_text(q: dict) -> str:
         else:
             entry = q["conflicts"][0].get("entry") or ""
             line += f" Memory: {_q(entry + ('…' if len(entry) >= ENTRY_PREVIEW else ''))}"
+    if s == "said_otherwise":  # their words are not kept: the review reads the sentence again from the session file
+        day = local_time_of((q.get("ref") or {}).get("ts"))
+        line += f" On {day}: {_q(q['said_text'])}" if q.get("said_text") else f" (said on {day}; shown in the review)"
     if q.get("why") and s in ("review", "promotion", "fact_decay"):
         line += f" ({q['why']})"
     if s == "outcome" and q.get("outcome"):
@@ -98,6 +102,13 @@ def outcome_why(o: dict) -> str:
             f"offered in {o.get('attempts')} answers that went wrong, the last {when}")
     correction = f"; the correction: {_q(o['correction'], 200)}" if o.get("correction") else ""
     return f"{head}{correction}; the agent's report, not the person's"
+
+
+def local_time_of(ts) -> str:
+    try:
+        return datetime.fromtimestamp(float(ts)).strftime("%Y-%m-%d")
+    except (TypeError, ValueError, OSError, OverflowError):
+        return "an unknown day"
 
 
 def local_time(stamp: str) -> str:
@@ -181,7 +192,7 @@ def summary_line(entries: dict) -> str | None:
         return None
     parts = []
     for name, keys in (("recorded answer", ("unbacked",)), ("duplicate", ("duplicate", "external_duplicate")),
-                       ("fact", ("conflict", "outcome", "fact_decay", "review", "new_fact", "promotion", "confirm", "trust_feedback")),
+                       ("fact", ("said_otherwise", "conflict", "outcome", "fact_decay", "review", "new_fact", "promotion", "confirm", "trust_feedback")),
                        ("note", ("note_decay", "note_duplicate")), ("possible new fact", ("new_candidate",)),
                        ("fact bridge", ("exchange",))):
         n = sum(kinds.get(k, 0) for k in keys)

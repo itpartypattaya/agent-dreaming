@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+What the full review of 2026-12-23 found next. The skill's text changed: after the update run `dreamem install codex`, and
+restart Claude Code for its plugin.
+
+- A fact you contradicted in a conversation is asked about (`said_otherwise`): a newer message that gives the same thing
+  another number, negates it or says what replaced it. Before, such a message only stopped counting as a mention. Up to
+  three a night; your words are not kept, the review reads the sentence again from the session file.
+- "Still true?" reaches what you said or confirmed yourself, and what recall has offered: after 90 days without a mention,
+  a change or a confirmation, one a night. It was asked only about facts trusted at 0.5 or less that were never recalled.
+- "No" to "an agent stored this — is it right?" ends the fact (`memory_end`). It lowered the trust to the very limit of
+  recall, and the fact kept coming.
+- "Not my answer" takes back an `outdated` and a `no` too, and carries the version that answer left: a later change by
+  someone else is refused by the store, not undone in its place.
+- `dreamem applied --fact-id` checks that memory holds the text that was to be saved: `memory_add` may answer with a fact
+  and store nothing. `later` on an answer already recorded is refused, as any other answer is.
+- Facts you said no longer take the places of an agent's conclusions in the queue of thirty; a report of an answer gone
+  wrong counts for the version it was about; a text you confirmed is not offered for a confirmation a month later; the
+  facts of a "merge?" pair are in no other question that night.
+- While the store cannot be read, the review shows nothing about its facts: it cannot say what you asked to forget.
+  A Codex archive that was cut off counts as read in part. `dreamem run --profile` with an unknown name is an error, and a
+  run of some profiles leaves the night due. What a tool said (`--result`, `--reason`) goes through the filter of secrets.
+
 ## 0.11.3 — 2026-12-23
 
 Fixes from a full review of 0.11.2 together with holographic-memory 0.19.0. No new setting. The skill's text changed: after

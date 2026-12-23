@@ -47,24 +47,31 @@ carry out exactly their answers, then tell them in a few lines what was done.
    - `unbacked` — an answer recorded as the person's, with nothing of theirs read in the 20 minutes before it or
      the minute after (a message, or their pick in a question an agent asked with the question tool): only they
      answer it (asked first). **mine** / **not-mine**. On not-mine show them what that answer did
-     (`memory_history` of the fact) and make the printed call if there is one (`memory_revert`: it undoes the
-     fact's last change, so check in the history that the last one is that answer's — otherwise `dreamem
-     failed` and tell them); with no call, say plainly that it cannot be undone by a call.
+     (`memory_history` of the fact) and make the printed call if there is one (`memory_revert`: a change, a
+     correction or an end is undone. With `expect` in it the store itself refuses when the fact changed after that
+     answer; without, check in the history that the last change is that answer's — otherwise `dreamem failed` and
+     tell them); with no call, say plainly that it cannot be undone by a call.
    - `duplicate` [D-n] — two facts look like one: **yes** (merge; with `--text`, the text that keeps both is first
      set on the fact that stays, then they are merged — two calls) / **not-duplicates**.
    - `external_duplicate` — two MCP observations look alike: **drop-copy** deletes the second observation only,
      after checking both exact texts; **keep-both** leaves both in place. There is no merge or history.
+   - `said_otherwise` — the person said something newer that a fact contradicts; their sentence is shown with it, read
+     again from the session file. First judge whether it is about that fact at all: plainly another thing, a joke or a
+     one-off → close it yourself with **keep** and `--verified`. Otherwise ask what holds now: **changed** (`--text`:
+     the new state) / **outdated** / **wrong** (`--text`) / **keep**.
    - `conflict` — a fact contradicts what memory says: **changed** (the new state, give `--text`) / **outdated** /
      **wrong** (give the right text in `--text`) / **keep**. When the other side is a Claude Code note (named in the
      question), the note may be the stale one: **note-changed** (`--text`: the note's new text) / **note-outdated**
      (deletes the note).
-   - `fact_decay` — not mentioned for long: **keep** / **outdated** / **changed** / **wrong** / **forget**.
+   - `fact_decay` — not mentioned for long (what the person said themselves: after three months, one a night): **keep** / **outdated** / **changed** / **wrong** / **forget**.
    - `outcome` — an agent reported in holographic-memory's journal that an answer using this fact went wrong
      (corrected, or a dead end). It is the agent's report, not the person's word: say so, show the correction
      line if there is one, and ask whether the fact still holds: **keep** / **outdated** / **changed** /
      **wrong** / **forget**.
    - `review` — corroborated by conversations, but nobody said it is so: **yes** / **no** / **outdated** /
-     **changed** (it was so, it moved on: `--text`) / **wrong** / **forget** / **reject** (never ask again).
+     **changed** (it was so, it moved on: `--text`) / **wrong** / **forget** / **reject** (never ask again). A bare
+     "no" ends the fact: it is not recalled any more, its text stays in the history. They say what is right instead:
+     that is **wrong** with `--text`.
    - `new_fact` — an agent stored it lately, nobody confirmed: same answers as `review`.
    - `promotion` — people keep saying it: **yes** (mark confirmed) / **no** / **outdated** / **forget**.
    - `confirm` — said again on different days: **yes** / **no**.
@@ -80,7 +87,10 @@ carry out exactly their answers, then tell them in a few lines what was done.
      week's plan); about the person or their people, places, pets, things, asserted by them (not a quote, a
      hypothetical, an opinion about the world); not in memory — `memory_search` first; worth interrupting them for.
      When unsure, it is not. Answers: **save** (word the fact as one short sentence, `--text "..."`; after the
-     `memory_add` call, `dreamem applied Q --fact-id <id it returned>`) / **no** (asked again in a month at the
+     `memory_add` call, `dreamem applied Q --fact-id <id it returned>` — only when it answered `added` or `exists`.
+     `"stored": false` means nothing was saved: a `past_version` is an old text of that fact, so ask whether it is so
+     again and follow the hint (`memory_change`), then `dreamem failed Q --reason 'a past version'`; `forgotten_before`
+     in the answer: tell the person they once asked to forget it) / **no** (asked again in a month at the
      earliest) / **never** / **not-a-fact** (you turned it down — not shown to the person) / **already-stored**
      (`memory_search` found it). Leave the rest open: they come back another night.
    - `exchange` — holographic-memory's fact bridge («мост») with a Hermes agent (the pair is named in the question):
@@ -149,7 +159,7 @@ carry out exactly their answers, then tell them in a few lines what was done.
      the question will come back with the current texts.
 6. A mistake in a recorded answer → `dreamem undo Q3-7f2a`. It cancels the record (and a `reject` or
    `not-duplicates` with it); a memory call already made is
-   undone with `memory_revert` (change/correct) or not at all (merge, forget) — say so honestly.
+   undone with `memory_revert` (change, correct, end) or not at all (merge, forget) — say so honestly.
 7. At the end, a short summary for the person (`dreamem list` shows what you closed and on what check): what you
    closed yourself and on what, what was merged, what they answered, what is left for them or for later. No ids,
    JSON or paths. A mistake in what you closed is undone as in step 6.

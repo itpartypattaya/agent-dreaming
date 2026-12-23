@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 ORIGINS = ("said", "confirmed", "inferred")
@@ -43,6 +44,13 @@ def facts_state(path: Path | None, ids) -> dict[int, dict]:
             for fid, category in conn.execute(f"select fact_id, category from facts where fact_id in ({marks})", ids):
                 if int(fid) in out:
                     out[int(fid)]["category"] = category
+        if _columns(conn, "fact_merges"):  # what was merged into it: a forget erases those texts too
+            for fid, copy, vid in conn.execute(
+                    f"select m.into_fact_id, m.from_fact_id, max(v.version_id) from fact_merges m join fact_versions v "
+                    f"on v.fact_id = m.from_fact_id and v.status != 'corrected' where m.into_fact_id in ({marks}) "
+                    f"group by m.into_fact_id, m.from_fact_id", ids):
+                if int(fid) in out:
+                    out[int(fid)].setdefault("copies", {})[str(copy)] = vid
         if _columns(conn, "fact_confirmations"):
             for (fid,) in conn.execute(f"select distinct fact_id from fact_confirmations where fact_id in ({marks})", ids):
                 rec = out.setdefault(int(fid), {"version_id": None, "content": None, "origin": None, "status": None})
@@ -100,6 +108,58 @@ def fact_text(path, fact_id) -> str | None:
         conn.close()
 
 
+def standing(path: Path | None) -> dict[int, float]:
+    """{fact_id: when its current text was written or last confirmed by a person} (Unix time)."""
+    if path is None or not Path(path).exists():
+        return {}
+    conn = connect(path)
+    try:
+        recorded = "v.recorded_at" if "recorded_at" in _columns(conn, "fact_versions") else "null"
+        joined = "left join fact_versions v on v.fact_id = f.fact_id and v.status = 'current'" \
+            if _columns(conn, "fact_versions") else ""
+        rows = conn.execute(f"select f.fact_id, coalesce(nullif({recorded if joined else 'null'}, ''), f.updated_at, "
+                            f"f.created_at) from facts f {joined}").fetchall()
+        if _columns(conn, "fact_confirmations"):
+            rows += conn.execute("select fact_id, confirmed_at from fact_confirmations").fetchall()
+    except sqlite3.Error:
+        return {}
+    finally:
+        conn.close()
+    out: dict[int, float] = {}
+    for fid, at in rows:
+        when = _stamp(at)
+        if when is not None:
+            out[int(fid)] = max(when, out.get(int(fid), when))
+    return out
+
+
+def _stamp(value) -> float | None:
+    """A store's time (UTC when it names no zone) as Unix time."""
+    try:
+        when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def readable(path: Path | None) -> bool:
+    """Whether the store can say now what was forgotten: its file is there, opens and holds facts. "Nothing was
+    forgotten" and "nobody could look" are different answers."""
+    if path is None or not Path(path).exists():
+        return False
+    try:
+        conn = connect(path)
+    except sqlite3.Error:
+        return False
+    try:
+        conn.execute("select 1 from facts limit 1").fetchone()
+        return True
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+
+
 def forgotten(path: Path | None) -> set[int]:
     if path is None or not Path(path).exists():
         return set()
@@ -135,7 +195,8 @@ def _refs(value) -> list[tuple[int, int]]:
 def went_wrong(path: Path | None) -> list[dict]:
     """Facts the journal holds against: each ``{fact_id, version_id, events, named, attempts, last_at, correction}``
     — named by the correction of an outcome that went wrong for a reason about the fact, or offered in
-    OFFERED_TIMES such attempts. ``version_id`` is the version those answers saw (the newest); ``correction`` the newest
+    OFFERED_TIMES such attempts. Reports are counted per version: one about a text the fact no longer has says nothing
+    of the text it has now. ``version_id`` is the newest version that has enough of them; ``correction`` its newest
     correction line. Only outcomes still active (not revised by a later one) count. Empty without a journal."""
     if path is None or not Path(path).exists():
         return []
@@ -159,24 +220,24 @@ def went_wrong(path: Path | None) -> list[dict]:
         if isinstance(p, dict):
             events.append((str(event_id), str(attempt_id), float(created_at or 0), p, e))
     revised = {str(p.get("supersedes")) for *_, p, _ in events if p.get("supersedes")}
-    facts: dict[int, dict] = {}
+    facts: dict[tuple[int, int], dict] = {}
     for event_id, attempt_id, at, p, emitted in events:
         if event_id in revised or p.get("outcome") not in WENT_WRONG or p.get("reason") not in ABOUT_THE_FACT:
             continue
         named = _refs(p.get("correction_refs"))
         for fid, vid in named + [r for r in _refs(emitted) if r[0] not in {n[0] for n in named}]:
-            rec = facts.setdefault(fid, {"fact_id": fid, "version_id": vid, "events": [], "named": False,
-                                         "attempts": set(), "last_at": at, "correction": None})
+            rec = facts.setdefault((fid, vid), {"fact_id": fid, "version_id": vid, "events": [], "named": False,
+                                                "attempts": set(), "last_at": at, "correction": None})
             if event_id not in rec["events"]:
                 rec["events"].append(event_id)
             rec["attempts"].add(attempt_id)
             rec["named"] = rec["named"] or (fid, vid) in named
             if at >= rec["last_at"]:
-                rec["version_id"], rec["last_at"] = vid, at
+                rec["last_at"] = at
                 if isinstance(p.get("correction"), str) and p["correction"].strip():
                     rec["correction"] = p["correction"].strip()
-    out = []
-    for rec in facts.values():
+    out: dict[int, dict] = {}
+    for (fid, _), rec in sorted(facts.items()):  # the newest version last: it is the one kept
         if rec["named"] or len(rec["attempts"]) >= OFFERED_TIMES:
-            out.append({**rec, "attempts": len(rec["attempts"])})
-    return sorted(out, key=lambda r: -r["last_at"])
+            out[fid] = {**rec, "attempts": len(rec["attempts"])}
+    return sorted(out.values(), key=lambda r: -r["last_at"])

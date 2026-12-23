@@ -60,7 +60,9 @@ def _merge(q, text):
                                                 "expect": {str(keep["fact_id"]): keep["version_id"]}}}, merge]
 
 
-_FACT_ANSWERS = {"yes": _feedback("confirmed"), "no": _feedback("unhelpful"), "outdated": _end,
+# "is it right?" — "no": it stops being recalled (before 0.12 the answer lowered its trust to the very limit of recall,
+# and it kept coming). `memory_end` keeps the text in the history, and `memory_revert` brings it back.
+_FACT_ANSWERS = {"yes": _feedback("confirmed"), "no": _end, "outdated": _end,
                  # changed (0.9.0): it was so and is no longer — a version moved on; before, only "wrong" took a text
                  "changed": _change("memory_change"), "wrong": _change("memory_correct"), "forget": _forget,
                  "reject": REJECT}
@@ -78,6 +80,9 @@ ANSWERS = {
     # an answer that used it went wrong, by the agent's own report in holographic-memory's journal
     "outcome": {"keep": _feedback("confirmed"), "outdated": _end, "changed": _change("memory_change"),
                 "wrong": _change("memory_correct"), "forget": _forget},
+    # the person's own later message says it otherwise
+    "said_otherwise": {"changed": _change("memory_change"), "outdated": _end, "wrong": _change("memory_correct"),
+                       "keep": _feedback("confirmed")},
     # "keep": the fact holds — confirmed, as a relevance question's "keep" (it wrote nothing before 0.8.4, so the
     # same conflict came back after its cooldown with nothing to tell it was answered)
     "conflict": {"changed": _change("memory_change"), "outdated": _end, "wrong": _change("memory_correct"),
@@ -101,11 +106,17 @@ class Holographic(Provider):
     def heads(self, ids):
         return db.facts_state(self.store, ids)
 
+    def readable(self):
+        return db.readable(self.store)
+
     def gone(self):
         return db.forgotten(self.store)
 
     def went_wrong(self):
         return db.went_wrong(self.store)
+
+    def standing(self):
+        return db.standing(self.store)
 
     def current_texts(self):
         return db.current_texts(self.store)
@@ -115,6 +126,22 @@ class Holographic(Provider):
 
     def answers(self, section):
         return ANSWERS.get(section, {})
+
+    def undo_call(self, about, fact_id):
+        """`memory_revert` undoes the fact's last change, correction or end. With `expect` — the version that answer left —
+        a later change by someone else is refused, not undone in its place (an ended fact needs `resume` with it). An
+        answer recorded before 0.12 names no version: the review looks at the history first."""
+        ends = ANSWERS.get(about.get("section"), {}).get(about.get("answer")) is _end
+        if fact_id is None or not (ends or about.get("answer") in ("changed", "wrong")):
+            return None
+        if about.get("answer") == "no" and about.get("version_id") is None:
+            return None  # recorded before 0.12, when "no" ended nothing: a revert would undo some other change
+        args = {"fact_id": fact_id}
+        if about.get("version_id") is not None:
+            args["expect"] = {str(fact_id): about["version_id"]}
+            if ends:
+                args["resume"] = True
+        return {"tool": "memory_revert", "args": args}
 
     def reject_call(self, q):
         # "Never ask again" is also "this fact is not useful": recall should stop offering it too (the engine would
@@ -126,6 +153,10 @@ class Holographic(Provider):
             # The store refuses the write when the fact is no longer at the version shown (holographic-memory 0.5.0+;
             # an older one ignores the argument and writes unchecked).
             call["args"]["expect"] = {str(q.get("fact_id")): q["version_id"]}
+            if call["tool"] == "memory_forget":
+                # A forget erases the facts merged into this one: another session's merge since the night is refused by
+                # the store (holographic-memory after 0.19), not erased unseen.
+                call["args"]["expect"].update(q.get("copies") or {})
         return call
 
     def fallback(self, q, call):

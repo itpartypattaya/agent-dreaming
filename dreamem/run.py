@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
 
-from . import bridge, candidates, config, engineapi, notes, providers, questions, report, screen
+from . import bridge, candidates, config, engineapi, notes, providers, questions, report, said, screen
 from .engineapi import engine_config, run_night
 from .engineapi import forget_sweep as engine_forget_sweep
 from .fsutil import read_json, remove_partials, write_json, write_private
@@ -212,17 +212,25 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
     ids = {i.get("fact_id") for k in ("promotions", "new_facts", "confirm", "trust_feedback", "fact_decays", "conflicts")
            for i in result.get(k) or []}
     wrong = prov.went_wrong()
-    facts = prov.heads(ids | {w["fact_id"] for w in wrong})
     rejected = read_json(state_dir / "rejected.json", {}) or {}
+    otherwise = []
+    since = prov.standing() if profile.store is not None and data.get("salt") else {}
+    excluded = candidates.exclusions(settings)
+    # Only sessions the review can read again (it shows the clause from the session file, never from here).
+    readable = [m for m in msgs if m.client in candidates.READABLE and not any(p.search(m.text) for p in excluded)]
+    if since:
+        otherwise = said.find(readable, [{"fact_id": i, "content": t, "since": since.get(i)}
+                                         for i, t in prov.current_facts() if not engineapi.classify(t)
+                                         and engineapi.fingerprint(t) not in rejected],
+                              data["salt"], said.answered(state_dir))
+    facts = prov.heads(ids | {w["fact_id"] for w in wrong} | {o["fact_id"] for o in otherwise})
     offered = []
     limit = int(settings.get("max_candidates", 10))
     if profile.store is not None and limit > 0 and data.get("salt") and "save" in prov.answers("new_candidate"):
-        excluded = candidates.exclusions(settings)
-        # Only sessions the review can read again (it shows the clause from the session file, never from here).
-        found = candidates.find([m for m in msgs if m.client in candidates.READABLE
-                                 and not any(p.search(m.text) for p in excluded)],
-                                prov.current_texts() + [n.text for n in data["basic_notes"]], data["salt"])
-        offered = [c for c in found if not questions.candidate_rests(state_dir, c["clause"])][:limit]
+        found = candidates.find(readable, prov.current_texts() + [n.text for n in data["basic_notes"]], data["salt"])
+        asked = {o["ref"]["id"] for o in otherwise}  # a message that speaks against a fact is one question, not two
+        offered = [c for c in found if c["ref"]["id"] not in asked
+                   and not questions.candidate_rests(state_dir, c["clause"])][:limit]
     pairs = []
     external_pairs = []
     external_budget = False
@@ -282,6 +290,7 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
                                   rejected=set(rejected) if isinstance(rejected, dict) else set(), candidates=offered,
                                   provider=prov, note_pairs=pairs, notes=auto, external_pairs=external_pairs,
                                   checked=questions.agent_checked(state_dir), unbacked=audit,
+                                  said=otherwise,
                                   exchange=data.get("exchange") if profile.name == data.get("exchange_profile") else None)
     if unaudited:
         skipped["unbacked:coverage"] = len(unaudited)
@@ -337,6 +346,10 @@ def run(homes: Homes, *, if_due: bool = False, dry_run: bool = False, only: list
         # profile of holographic-memory (global, notes or default). Without a pair: nothing is run, nothing said.
         data["exchange"], data["exchange_alert"] = bridge.count(homes, settings)
         data["exchange_profile"] = next((p.name for p in profiles if p.provider == providers.DEFAULT), None)
+        unknown = sorted(set(only or ()) - {p.name for p in profiles})
+        if unknown:
+            print(f"no profile {', '.join(unknown)}; there is: {', '.join(p.name for p in profiles) or 'none'}", file=out)
+            return 2
         for profile in profiles:
             if only and profile.name not in only:
                 continue
@@ -367,7 +380,7 @@ def run(homes: Homes, *, if_due: bool = False, dry_run: bool = False, only: list
             return 1 if failed else 0
         summary["profiles"] = entries
         summary["notes"] = {"problems": data["notes_problems"], "elsewhere": data["notes_elsewhere"]}
-        if not failed:
+        if not failed and all(p.name in only for p in profiles if only):  # some profiles only: the night is still due
             summary["last_success"] = datetime.now().astimezone().isoformat(timespec="seconds")
         write_json(homes.summary, summary)
         return 1 if failed else 0
@@ -394,6 +407,10 @@ def forget_sweep(homes: Homes, out=sys.stdout) -> int:
             if not doc:
                 continue
             prov = providers.get(doc.get("provider"), doc.get("store"), pdir / "state")
+            if doc.get("store") and not prov.readable():
+                print(f"{pdir.name}: nothing swept — the store cannot be read ({doc['store']})", file=out)
+                problems += 1
+                continue
             gone = prov.gone() if doc.get("store") else set()
             scrubbed = 0
             for q in doc["questions"]:
