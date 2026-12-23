@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.4 — 2026-12-24
+
+- The filter of secrets is the one of holographic-memory 0.21.3. A login and its password after what they open were not seen
+  as a secret («Доступ к серверу: admin/Summer2024», «Учётка vera/Kitty2019»), so such a message was read in the night;
+  «Марк хранит пароль от Wi-Fi в KeePassXC2» was taken for one and left out. The skill's text did not change.
+
 ## 0.12.3 — 2026-12-23
 
 - The filter of secrets is the one of holographic-memory 0.21.2. A project's key given with a colon, `=`, a dash or «это»
