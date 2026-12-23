@@ -3006,7 +3006,7 @@ def _found(rx, start_rx, text):
         m = start_rx.search(folded, m.start() + 1)
 
 
-# The holographic provider's own screen (scripts/holo_screen.py, a verbatim copy made by tools/vendor_screen.py):
+# The holographic provider's own screen (holo_screen.py, a verbatim copy of holographic-memory's engine/screen.py):
 # credentials in its 18 languages, token shapes (a bot token inside a Bot API address, A[KS]IA…, an address with a
 # password), environment assignments, encoded blobs, instructions and requests to send secrets in every language,
 # chat-role markup, hidden characters, images. The provider refuses these when storing and recalling, but never
