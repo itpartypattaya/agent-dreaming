@@ -14,6 +14,7 @@ import hmac
 import os
 import re
 import secrets
+from datetime import datetime
 
 from .paths import Homes
 from .sources import Message
@@ -141,6 +142,13 @@ def _words(s: str) -> set[str]:
     return {w[:5] for w in re.findall(r"\w+", s.lower()) if len(w) > 3}
 
 
+def _said(s: str) -> str:
+    """What makes two clauses one candidate said again: the same words, whole, in any order — a short one («не», "cat"), a
+    number and an ending too: "2 dogs" and "3 dogs", Alexander and Alexandra are two things said. The same thing in
+    other words is offered twice: the review turns one down, and nothing is lost."""
+    return " ".join(sorted(set(re.findall(r"\w+", s.lower()))))
+
+
 def _passes(s: str, names: frozenset) -> bool:
     """The wide filter: away go code and quotes, clauses about nobody of the person's, and — when it is the first
     thing the clause shows — a question or a command. A temporary, hypothetical or opinionated clause stays: the
@@ -172,9 +180,9 @@ def known_names(facts: list[str]) -> frozenset:
     return frozenset(w.lower()[:4] for f in facts for w in NAME.findall(f[1:]))
 
 
-def find(messages: list[Message], facts: list[str], key: bytes) -> list[dict]:
+def find(messages: list[Message], facts: list[str], key: bytes, tz=None) -> list[dict]:
     """Every candidate of *messages*, newest first: ``{ref, clause, days}`` — the message's reference, a digest of the
-    clause, the number of days the same clause came back. No words. Newest, not most repeated: on a real home the
+    clause, the number of days (in *tz*, None: this computer's) the same clause came back. No words. Newest, not most repeated: on a real home the
     clauses said on many days were pasted briefs, and every fact the pilot found was said once — ranked by repetition,
     a night's ten would have held them back for weeks."""
     known = [w for w in (_words(f) for f in facts) if w]
@@ -192,8 +200,8 @@ def find(messages: list[Message], facts: list[str], key: bytes) -> list[dict]:
             ws = _words(s)
             if any(len(ws & k) / max(1, min(len(ws), len(k))) >= 0.6 for k in known):
                 continue  # memory holds it already, by its words (the agent checks again with memory_search)
-            c = found.setdefault(" ".join(sorted(ws)), {"m": m, "clause": s, "days": set()})
-            c["days"].add(int(m.ts // 86400))
+            c = found.setdefault(_said(s), {"m": m, "clause": s, "days": set()})
+            c["days"].add(datetime.fromtimestamp(m.ts, tz).date())
             if m.ts > c["m"].ts:
                 c.update(m=m, clause=s)
     ranked = sorted(found.values(), key=lambda c: -c["m"].ts)

@@ -34,7 +34,7 @@ from .providers.base import HISTORY, NOT_DUPLICATES, NOTHING, REJECT
 from .fsutil import read_json, write_json
 
 GENERATED, SHOWN, DECIDED, APPLIED, FAILED, DEFERRED = "generated", "shown", "decided", "applied", "failed", "deferred"
-GONE = "gone"  # a candidate whose message is no longer there as it was: never shown, nothing to answer
+GONE = "gone"  # its message is no longer there as it was, or its fact was forgotten: never shown, nothing to answer
 OPEN = (GENERATED, SHOWN, FAILED, DEFERRED)
 NOT_HELD = ("ended", "merged")  # a fact's head version: its row is over, or left for the fact it was merged into
 CLOSED = (DECIDED, APPLIED)
@@ -759,8 +759,29 @@ def gone(q: dict) -> None:
     drop_words(q)
 
 
+FORGOTTEN = "forgotten"
+
+
+def forgotten(q: dict) -> bool:
+    return q.get("failure") == FORGOTTEN
+
+
+def forget(q: dict) -> None:
+    """The question's fact was forgotten since the night: its words leave, and an open question ends. A decided "forget"
+    is carried out: that is what the store shows. Any other answer whose call was not made never will be: it ends too."""
+    waiting = q["status"] == DECIDED and to_apply(q)
+    for k in FACT_WORDS:
+        q.pop(k, None)
+    q["failure"] = FORGOTTEN
+    if waiting and q.get("answer") == "forget":
+        q["status"] = APPLIED
+    elif waiting or q["status"] in OPEN:
+        q["status"] = GONE
+
+
 def failed(q: dict, reason: str) -> None:
-    q["status"], q["failure"] = FAILED, reason
+    # A reason is anybody's words; this one word is ours, and must not make an open question look swept.
+    q["status"], q["failure"] = FAILED, "not found" if reason == FORGOTTEN else reason
 
 
 def undo(q: dict) -> None:

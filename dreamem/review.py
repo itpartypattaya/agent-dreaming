@@ -1,16 +1,17 @@
 """The review in a session: ``dreamem show | decide | applied | failed | undo | list``.
 
 The agent of the session runs these; the person answers, or the agent itself on its own check (`--verified`). Every command takes the lock and rewrites
-``questions.json`` in one step. ``show`` drops a question whose fact was forgotten since the night (holographic
-``forgotten``), so a text the person asked to forget is never printed again.
+``questions.json`` in one step. ``show`` first takes what was forgotten since the night (holographic ``forgotten``) out
+of every copy kept here, and ``applied`` does so after a "forget": a text the person asked to forget is never printed
+again, and does not wait for the next night to leave.
 """
 from __future__ import annotations
 
 import json
 
-from . import bridge, candidates, config, engineapi, notes, providers, questions, report
+from . import bridge, candidates, config, engineapi, notes, providers, questions, report, run
 from . import said as said_otherwise
-from .fsutil import read_json, write_json, write_private
+from .fsutil import read_json
 from .lock import Lock
 from .paths import Homes
 
@@ -58,18 +59,7 @@ def _load(homes: Homes, profile: str) -> dict:
 
 
 def _save(homes: Homes, profile: str, doc: dict) -> None:
-    pdir = homes.profile(profile)
-    write_json(pdir / "questions.json", doc)
-    write_private(pdir / "report.md", report.render(doc))
-    _refresh_summary(homes, profile, doc)
-
-
-def _refresh_summary(homes: Homes, profile: str, doc: dict) -> None:
-    summary = read_json(homes.summary, {}) or {}
-    entry = (summary.setdefault("profiles", {})).setdefault(profile, {})
-    sections = questions.open_sections(doc["questions"])
-    entry.update(generated_at=doc["generated_at"], open=sum(sections.values()), sections=sections)
-    write_json(homes.summary, summary)
+    run.save_night(homes, profile, doc)
 
 
 MESSAGE_CHARS = 800  # of the message around a candidate shown to the judging agent
@@ -105,6 +95,7 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
         shown_any = False
         payload = []
         hidden: dict[str, int] = {}
+        unclean = []
         key = None
         settings = config.load(homes)[0]
         excluded = candidates.exclusions(settings)
@@ -112,27 +103,19 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
         for name in _profiles(homes, profile):
             doc = _load(homes, name)
             prov = providers.get(doc.get("provider"), doc.get("store"), homes.profile(name) / "state")
-            gone = prov.gone() if doc.get("store") else set()
             # The store cannot say what was forgotten since: a text of it is not printed on a guess.
             blind = bool(doc.get("store")) and not prov.readable()
+            gone = prov.gone() if doc.get("store") and not blind else set()
+            if gone and not run.sweep_profile(homes, name, doc, prov, gone)[1]:
+                unclean.append(name)
             changed = False
             visible = []
             for q in doc["questions"]:
                 if blind and questions.fact_ids(q):
                     hidden[name] = hidden.get(name, 0) + (q["status"] in questions.OPEN)
                     continue
-                if gone & questions.fact_ids(q):
-                    if q.get("failure") != "forgotten":  # an answered one too: its account of a check may quote it
-                        if q["status"] in questions.OPEN:
-                            q["status"] = questions.FAILED
-                        q["failure"] = "forgotten"
-                        for k in questions.FACT_WORDS:
-                            q.pop(k, None)
-                        q["content"] = None
-                        changed = True
-                    continue
                 wanted = q["status"] in (questions.GENERATED, questions.SHOWN, questions.FAILED) or include_all
-                if q.get("failure") == "forgotten" or not wanted or q["status"] == questions.GONE:
+                if questions.forgotten(q) or not wanted or q["status"] == questions.GONE:
                     continue
                 view = q
                 if q["section"] == "exchange":
@@ -170,6 +153,9 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
             if n:
                 out(f"Profile {name}: {n} question(s) about facts not shown — the store cannot be read now, so what was "
                     f"forgotten since the night is unknown ({_load(homes, name).get('store')}).")
+        for name in unclean:
+            out(f"Profile {name}: a copy of a forgotten fact could not be removed from ~/.dreaming — run "
+                "`dreamem forget-sweep`.")
         from . import install  # here: only this line needs it
 
         if not install.pass_starters(homes):  # after the plugin lost its hooks (0.8), say so where a review starts
@@ -178,7 +164,7 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
             out("No open memory questions.")
             return 0
         for block in payload:
-            out(f"Night of {block['generated_at'][:16].replace('T', ' ')} · profile {block['profile']} · "
+            out(f"Night of {report.local_time(block['generated_at'])} · profile {block['profile']} · "
                 f"store {block['store'] or 'none (notes only)'}")
             for q in block["questions"]:
                 answers = ", ".join([*questions.answers(q), questions.LATER])
@@ -251,6 +237,15 @@ def decide(homes: Homes, qid: str, answer: str, *, text: str | None = None, prof
             return 2
         doc = _load(homes, name)
         q = questions.find(doc, qid)
+        prov = providers.get(doc.get("provider"), doc.get("store"), homes.profile(name) / "state")
+        # In another session, after it was shown here. Only where "gone" means forgotten: an MCP observation that was
+        # reworded is gone as well, and its own check below says so.
+        gone = prov.gone() if prov.name == providers.DEFAULT and doc.get("store") and prov.readable() else set()
+        if gone & questions.fact_ids(q):
+            run.sweep_profile(homes, name, doc, prov, gone)
+        if questions.forgotten(q):
+            out(f"error: {q['qid']} is about a fact forgotten since the night; nothing was recorded")
+            return 1
         if text and engineapi.classify(text):
             out("error: that text holds a secret or an instruction to an agent; nothing was recorded — "
                 "ask the person to say it without it")
@@ -383,6 +378,12 @@ def mark(homes: Homes, qid: str, what: str, *, detail: str | None = None, profil
             return 2
         doc = _load(homes, name)
         q = questions.find(doc, qid)
+        if questions.forgotten(q):  # swept already; an "applied" for the forget itself has nothing left to record
+            if what == "applied" and q.get("answer") == "forget":
+                out(f"{q['qid']}: {q['status']}")
+                return 0
+            out(f"error: {q['qid']} is about a fact forgotten since the night; there is nothing left to record")
+            return 2
         try:
             if what == "applied":
                 if q.get("section") == "new_candidate" and fact_id is None and \
@@ -427,6 +428,16 @@ def mark(homes: Homes, qid: str, what: str, *, detail: str | None = None, profil
             out(f"error: {exc}")
             return 2
         _save(homes, name, doc)
+        if what == "applied" and q.get("answer") == "forget":  # its text is in our copies too: out now, not next night
+            writer = providers.get(doc.get("provider"), doc.get("store"), homes.profile(name) / "state")
+            # The store away (a disk unplugged): the fact is known all the same; the engine's copies are found through
+            # the store only, so they are owed.
+            there = writer.readable()
+            gone = writer.gone() if there else questions.fact_ids(q)
+            clean = run.sweep_profile(homes, name, doc, writer, gone)[1] if gone else True
+            if not (there and clean):
+                out("a copy of the forgotten fact may be left in ~/.dreaming: run `dreamem forget-sweep` once the store "
+                    "can be read")
         out(f"{q['qid']}: {q['status']}")
         return 0
 

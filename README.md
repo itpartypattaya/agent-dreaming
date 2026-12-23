@@ -88,12 +88,14 @@ Any question also takes **later**. What each answer does in memory:
 - **outdated** — the fact was true and no longer is: `memory_end`, history kept.
 - **changed** — it changed: `memory_change` with the new text you give.
 - **wrong** — it was never true: `memory_correct` with the right text.
-- **forget** — `memory_forget`, then `dreamem forget-sweep` removes it from the dream's own copies.
-- **reject** — never ask about this text again (kept in the pass's own reject list; memory is not touched).
+- **forget** — `memory_forget`; the fact then leaves the dream's own copies too (at `dreamem applied`, at the next
+  `dreamem show`, or with `dreamem forget-sweep`).
+- **reject** — never ask about this text again (kept in the pass's own reject list), and lower the fact's trust
+  (`memory_feedback unhelpful`), so recall offers it less. `dreamem undo` takes it off the list; the trust stays lowered.
 - **not-duplicates** — the pair is never offered again.
 - **drop-copy** / **keep-both** — for MCP observations, delete only the second exact observation or leave both;
   the server has no merge or history, and both texts must still match before the call.
-- **no** — for an unconfirmed fact: it ends (`memory_end`: not recalled any more, history kept, `memory_revert` brings it back); for a possible new fact: asked again in a month at the earliest.
+- **no** — for an unconfirmed fact: it ends (`memory_end`: not recalled any more, history kept, `memory_revert` brings it back); for a fact people keep saying: the same as **reject**; for a possible new fact: asked again in a month at the earliest.
 - **never** / **not-a-fact** / **already-stored** — a possible new fact is not offered again (the last two are the agent's own verdicts, never shown to you).
 
 What is not asked again: a fact whose current text you confirmed is never offered as "mark as confirmed?" (a new text
@@ -247,11 +249,15 @@ dreamem install schedule --dry-run
 | `dreamem failed Q --reason R` | The store refused the call (the fact changed since, not found…). The question comes back with the current text. |
 | `dreamem undo Q` | Cancels a recorded answer (with a `reject` or `not-duplicates`). A memory call already made is undone with `memory_revert` or not at all — the agent says which. |
 | `dreamem list` | Every question of the last night with its status and answer. |
-| `dreamem status` | Where things are: home, clients, timezone, the store, each profile's last night and open questions, coverage, dream time, whether a pass is due, and what starts the pass (`nightly run:` — the daily task, Codex or Antigravity hooks, or nothing). |
-| `dreamem forget-sweep` | After a `memory_forget`: removes the fact from every copy the dream keeps. |
+| `dreamem status` | Where things are: home, clients, timezone, the store, each profile's last night and open questions, coverage, settings that could not be read, dream time, whether a pass is due, and what starts the pass (`nightly run:` — the daily task, Codex or Antigravity hooks, or nothing). |
+| `dreamem forget-sweep` | After a `memory_forget` made outside a review: removes the fact from every copy the dream keeps. In a review `dreamem show` and `dreamem applied` do it themselves. |
 | `dreamem config time [HH:MM\|any]` | Shows or sets when the pass runs. |
 | `dreamem install claude-code\|codex\|antigravity\|schedule` | Hooks it into Codex or Antigravity; for Claude Code, the plugin commands and the daily task; `schedule`: the daily task alone. `--dry-run`, `--uninstall`; `--time HH:MM\|any` sets the dream time on the way. |
 | `dreamem hook session-start --client X [--async]` | What the CLIs' hooks call; not for you. |
+
+While a pass runs, the commands of a review (`show`, `decide`, `applied`, `failed`, `undo`, `verify`) and `forget-sweep` wait
+ten seconds, a second `dreamem run` five; then they say so, do nothing and exit with code 3: run the same one again in a
+minute.
 
 The question ids look like `Q3-7f2a`: the tag is the night's, so an answer never lands on a question of a newer night.
 With several profiles, add `--profile <name>` when a command asks for it.
@@ -341,10 +347,12 @@ and records its answer with `dreamem decide Q <answer> --verified "<what it chec
   stays, then the two are merged, and dreamem refuses a merge that would drop words only the second has.
   Any doubt — yours. Deleting where nothing is kept (an MCP `memory` observation, a Claude Code note) only of the
   same text, and only while the kept side is as shown.
-- **Always yours**: forget, reject, no, wrong, "people keep saying it" and "said again" (their point is your
-  word), possible new facts, your preferences, decisions, people, family, health and plans, and anything the agent
-  could not confirm beyond doubt. `dreamem` refuses these to an answer given with `--verified`, and any answer of
-  the agent's about a fact holographic-memory keeps as your preference (category `user_pref`), read right before.
+- **Always yours.** `dreamem` itself refuses an answer given with `--verified` when it is a forget, a reject, a no or a
+  wrong, when the question is "people keep saying it", "said again" (their point is your word) or a possible new fact,
+  and when the fact is one holographic-memory keeps as your preference (category `user_pref`, read right before).
+  Your decisions, people, family, health and plans, and anything the agent could not confirm beyond doubt, are yours by
+  the skill's rule only: the program cannot tell such a fact from a technical one, so nothing but the agent's
+  instructions keeps it from answering there. What it did shows in `dreamem list` and can be reverted.
 - **An answer recorded as yours is checked the next night.** When it is recorded, dreamem cannot tell you from
   the agent (both run the same command). So the next pass looks for a message of yours in the 20 minutes before
   each answer recorded as yours that reached memory, or in the minute after it — or your pick in a question an
@@ -394,7 +402,8 @@ paste it.
   A project's `autoMemoryDirectory` is named in `dreamem status`, not read: Claude Code honours it only in a trusted
   folder, which cannot be told from outside.
 - The MCP `memory` server 2.0.1 does not say how many observations it deleted in a field: the agent reads the reply
-  ("Deleted 0 of 1 observations" is a failure). Duplicates between its observations are not asked about yet.
+  ("Deleted 0 of 1 observations" is a failure). Duplicates are looked for between observations of one entity, one
+  pair a night.
 - An older holographic-memory (before 0.5.0) ignores `expect`: a change then goes through unchecked — update
   holographic-memory.
 - holographic-memory before 0.10.0 does not take `origin` on a change or a correction: the agent then makes the same

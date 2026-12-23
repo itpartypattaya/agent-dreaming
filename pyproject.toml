@@ -21,7 +21,7 @@ dependencies = [
 # holographic-memory: the calls the review prints are made against the real store (tests/test_live_holomem.py). From GitHub:
 # the name on PyPI is another project's.
 dev = ["pytest>=8", "ruff>=0.6", "pyyaml>=6",
-       "holographic-memory @ git+https://github.com/itpartypattaya/holographic-memory@v0.19.0"]
+       "holographic-memory @ git+https://github.com/itpartypattaya/holographic-memory@v0.20.0"]
 
 [project.urls]
 Homepage = "https://github.com/itpartypattaya/agent-dreaming"

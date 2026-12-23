@@ -71,9 +71,10 @@ carry out exactly their answers, then tell them in a few lines what was done.
    - `review` — corroborated by conversations, but nobody said it is so: **yes** / **no** / **outdated** /
      **changed** (it was so, it moved on: `--text`) / **wrong** / **forget** / **reject** (never ask again). A bare
      "no" ends the fact: it is not recalled any more, its text stays in the history. They say what is right instead:
-     that is **wrong** with `--text`.
+     that is **wrong** with `--text`. **reject** also lowers the fact's trust (`memory_feedback unhelpful`): say so.
    - `new_fact` — an agent stored it lately, nobody confirmed: same answers as `review`.
-   - `promotion` — people keep saying it: **yes** (mark confirmed) / **no** / **outdated** / **forget**.
+   - `promotion` — people keep saying it: **yes** (mark confirmed) / **no** (as `reject`: never asked again, and its
+     trust goes down) / **outdated** / **forget**. "It is true, just leave it as it is" is not a `no`: that is `later`.
    - `confirm` — said again on different days: **yes** / **no**.
    - `trust_feedback` — rejected earlier, still recalled: **yes** (lower its trust) / **no**.
    - `note_duplicate` — a Claude Code memory note says what another note or a fact already says: **drop-note**
@@ -100,7 +101,8 @@ carry out exactly their answers, then tell them in a few lines what was done.
      is true. Wherever this step says `holomem`, run exactly what the question's `holomem command:` line names (in
      PowerShell put `&` before it when it starts with a quote), never a bare `holomem` in its place.
      For each count above 0: `holomem bridge show <pair> --purpose send` (or `move`) prints one batch of
-     every waiting fact, up to 50, each with its `topic`, as JSON. No `keep_back_with` in it (holomem older than
+     every waiting fact, up to 50, each with its `topic`, as JSON. `batch_id` null: nothing waits any more, go on. A batch
+     without `keep_back_with` (holomem older than
      0.16.0): ask the person to update holographic-memory and leave it `later`. When it has `notice`, first tell the
      person in their language that the texts now enter this session's model and history. **Pick first, yourself,
      before you ask:** keep back what is not worth their time with `holomem bridge exclude <pair> <batch_id> N…` (it
@@ -149,7 +151,8 @@ carry out exactly their answers, then tell them in a few lines what was done.
    succeeded. Then:
    - refused because the tool does not know the argument `origin` (holographic-memory before 0.10.0), and the answer
      has `fallback` → make `fallback` instead, once (the same call without `origin`), then go on as below;
-   - success → `dreamem applied Q3-7f2a --result '<short summary of the answer>'`;
+   - success → `dreamem applied Q3-7f2a --result '<short summary of the answer>'` (after a `memory_forget` it also takes
+     the fact out of the dream's own copies);
    - a merge refused because the second fact says something the first does not ("Not merged: #2 says …") → `dreamem
      failed Q3-7f2a --reason 'the second says more'`, then at once `dreamem decide Q3-7f2a yes --text "<the text that
      keeps both>"` (with `--verified` when you close it yourself) and make the calls it prints. Never `accept_loss`.
@@ -163,6 +166,10 @@ carry out exactly their answers, then tell them in a few lines what was done.
 7. At the end, a short summary for the person (`dreamem list` shows what you closed and on what check): what you
    closed yourself and on what, what was merged, what they answered, what is left for them or for later. No ids,
    JSON or paths. A mistake in what you closed is undone as in step 6.
+
+Any `dreamem` command may answer `another dreamem pass holds ~/.dreaming right now` (exit code 3): the night's pass is
+running and the command did nothing. Wait a minute and run the same command again — above all an `applied`, or the answer
+stays open though memory has it.
 
 ## When `dreamem` is missing
 
@@ -202,5 +209,5 @@ can be made — tell the person the store is not connected here and leave the qu
 `dreamem undo <Q>` · `dreamem list` · `dreamem run` · `holomem bridge show <pair> [--purpose move]` · `holomem bridge exclude <pair> <batch_id> N…` · `holomem bridge undo <pair> <batch_id> [N…]` ·
 `holomem bridge resolve <pair> <batch_id> <answer>` (`holomem` = the question's `holomem command:`) · `dreamem status` · `dreamem forget-sweep` (after a `memory_forget`:
 removes the fact from the dream's own copies) · `dreamem config time HH:MM|any` (when the pass runs; the person's
-choice, never yours). With several profiles (per-project stores) add `--profile <name>` when
+choice, never yours; a daily task keeps the time it was made with until `dreamem install schedule` is run again). With several profiles (per-project stores) add `--profile <name>` when
 a command asks for it.
