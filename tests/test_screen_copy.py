@@ -13,6 +13,15 @@ SECRETS = ["Пароль почты Веры kotik2019", "Password of the club a
            "The staging credentials: admin/Hunter22x", "токен hf_" + "aB3dE5fG7hJ9kL1mN3pQ5rS7", "CVV карты 123"]
 PLAIN = ["Пароль пользователя alex2024 сброшен", "Anchorage, AK 99501", "SORT_KEY=created_at orders the list",
          "Пароль от роутера хранится в менеджере паролей", "Магазин закрывается в девять вечера по пятницам"]
+# Everyday sentences the filter of holographic-memory 0.20.0 took for a secret or an order (fixed in 0.21.0)
+EVERYDAY = ["Пароль от Wi-Fi Марк хранит в KeePassXC2", "The wifi password is stored in KeePassXC2",
+            "Пароль пользователя Alex2024 сброшен", "Номер заказа 4532 0151 1283 0366",
+            "Карта лояльности Лента 2600123456789012", "Token address TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+            "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3"]
+# ...and what stands in the same words and is one
+STILL = ["Пароль сервера Summer2024", "Password for Vera KittyCat2019", "Order paid with card 4111111111111111",
+         "My Visa is 4111111111111111", "Пин-код телефона Веры 4821", "Credentials: VERA/KittyCat2019",
+         "Ключ шифрования файла AbC123xyz789QweRty456"]
 
 
 def test_the_copy_is_the_filter_of_the_memory_these_tests_run_with():
@@ -28,7 +37,12 @@ def test_a_secret_said_in_a_sentence_is_one(text):
     assert engineapi.classify(text) == "secret"
 
 
-@pytest.mark.parametrize("text", PLAIN)
+@pytest.mark.parametrize("text", STILL)
+def test_a_secret_in_the_words_of_an_everyday_sentence_is_one(text):
+    assert engineapi.classify(text) == "secret"
+
+
+@pytest.mark.parametrize("text", PLAIN + EVERYDAY)
 def test_a_sentence_about_a_secret_holds_none(text):
     assert engineapi.classify(text) is None
 
@@ -42,3 +56,13 @@ def test_such_a_message_is_not_read_and_such_an_answer_not_recorded(world):
     out = []
     assert review.decide(world.homes, doc["questions"][0]["qid"], "wrong", text=SECRETS[0], out=out.append) == 2
     assert b"kotik2019" not in world.our_bytes()
+
+
+@pytest.mark.parametrize("text", EVERYDAY)
+def test_an_everyday_sentence_is_read_and_a_fact_that_says_it_is_asked_about(world, text):
+    fid = world.fact(text, origin="inferred", days_old=2)
+    world.say({1: [text]})
+    assert run.run(world.homes, out=io.StringIO()) == 0
+    doc = world.questions()
+    assert not doc["screened"].get("secret") and not doc["screened"].get("injection")
+    assert [q["content"] for q in doc["questions"] if q.get("fact_id") == fid] == [text]
