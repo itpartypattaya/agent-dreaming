@@ -239,7 +239,7 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
         # answer deletes or replaces the whole note, so the question holds all of it.
         entry, whole = item.get("entry") or "", note.get("text") or ""
         qs.append({"section": "note_decay", "bucket": None, "seen_key": None, "entry_key": note["entry_key"],
-                   "note": {k: note.get(k) for k in NOTE_KEYS}, "content": whole if whole.startswith(entry) else entry,
+                   "note": {k: note.get(k) for k in NOTE_KEYS}, "content": whole if whole.startswith(entry) else entry, "whole": True,
                    "why": item.get("reason"), "last_mention_days": item.get("last_mention_days")})
     for pair in note_pairs or []:
         a = pair["note"]
@@ -255,7 +255,7 @@ def build(result: dict, *, store: str | None, facts: dict, notes_index: dict, co
         if q["section"] == "conflict" and notes:
             note = note_of(q.get("conflicts") or [], notes)
             if note is not None:
-                q["note"], q["note_content"] = {k: getattr(note, k) for k in NOTE_KEYS}, note.text
+                q.update(note={k: getattr(note, k) for k in NOTE_KEYS}, note_content=note.text, whole=True)
     for item in unbacked or []:  # an answer recorded as the person's with no message or pick of theirs near it
         qs.append({"section": "unbacked", "bucket": None, "seen_key": None, "fact_id": item.get("fact_id"),
                    "about": item["about"], "store": store})

@@ -1,6 +1,7 @@
 """An answer about a Claude Code note deletes or replaces a file that has no history: it is the note the person was shown,
 all of it was shown, and a copy goes only while the other one is there (review of 2026-12-23)."""
 import io
+import json
 from pathlib import Path
 
 import pytest
@@ -153,3 +154,23 @@ def test_a_forgotten_fact_takes_the_note_shown_beside_it_out_of_the_questions(wo
     review.show(world.homes, out=lambda *_: None)
     (q,) = [q for q in world.questions()["questions"] if q["section"] == "conflict"]
     assert "every working week" not in str(q)
+
+
+@pytest.mark.parametrize("section, answer", [("conflict", "note-outdated"), ("conflict", "note-changed"),
+                                             ("note_decay", "outdated"), ("note_decay", "changed")])
+def test_a_note_question_of_an_earlier_version_edits_nothing(world, section, answer):
+    """0.11.2 asked from the first 160 characters, and could name another note that starts alike. After the update the
+    old questions are there until the next night."""
+    world.note("b-15", "", START + "15")
+    world.fact(START + "12", origin="inferred", days_old=50)
+    world.say({1: ["please check the sales report"]})
+    (q,) = night(world, section)
+    path = world.homes.profile("global") / "questions.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    for old in doc["questions"]:  # as 0.11.2 wrote it
+        old.pop("whole", None), old.pop("note_content", None)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    code, out = printed(review.decide, world.homes, q["qid"], answer, text="new text" if "changed" in answer else None)
+    assert code == 2 and "dreamem run" in out
+    (again,) = night(world, section)  # and the next pass asks it again, whole
+    assert printed(review.decide, world.homes, again["qid"], answer, text="new text" if "changed" in answer else None)[0] == 0

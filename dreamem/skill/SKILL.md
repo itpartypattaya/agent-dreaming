@@ -135,7 +135,8 @@ carry out exactly their answers, then tell them in a few lines what was done.
    appear word for word under its `entity` in `open_nodes`; if either check fails, stop. A saved fact there has no id:
    `dreamem applied Q` without `--fact-id`. A `delete_observations` reply "Deleted 0 of …" is
    a failure (the text was not there).
-5. Make exactly the printed call (same tool, same arguments). Then:
+5. Make exactly the printed call (same tool, same arguments); of several, the next one only after the one before it
+   succeeded. Then:
    - refused because the tool does not know the argument `origin` (holographic-memory before 0.10.0), and the answer
      has `fallback` → make `fallback` instead, once (the same call without `origin`), then go on as below;
    - success → `dreamem applied Q3-7f2a --result '<short summary of the answer>'`;

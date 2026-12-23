@@ -155,6 +155,11 @@ def test_the_store_takes_the_call_of_every_answer(live, section, made, answer):
     live.make(todo)
     expected = {"outdated": None, "forget": None, "changed": NEW, "wrong": NEW}.get(answer, FACT)
     assert live.texts().get(fid) == expected
+    if expected == FACT:  # the text is as it was: what the answer did is in the fact's standing
+        (now,) = live.call("memory_search", query="Helsinki schedules")["results"]
+        said_so = answer in ("yes", "keep")
+        assert now["origin"] == ("confirmed" if said_so else "inferred")
+        assert bool(now.get("confirmations")) == said_so and (now["trust_score"] < 0.4) != said_so
 
 
 def test_the_answers_checked_here_are_all_the_answers_there_are(live):

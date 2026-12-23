@@ -21,6 +21,10 @@ def _edit(action):
         note = q.get("note") or {}
         if action == "replace-body" and not text:
             raise ValueError("the new text of the note is needed: --text \"...\"")
+        if q.get("section") != "note_duplicate" and not q.get("whole"):
+            # Asked before 0.11.3: from the first 160 characters, which could also name another note that starts alike.
+            raise ValueError(f"{q.get('qid')} was asked by an earlier version, which showed only the start of the note: "
+                             "`dreamem run` asks it again with all of it")
         edit = {"action": action, "path": note["path"], "sha256": note.get("sha256")}
         if action == "replace-body":
             # The question showed description and body together: the old fact may sit in either.

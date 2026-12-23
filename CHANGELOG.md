@@ -15,6 +15,8 @@ Fixes from a full review of 0.11.2 together with holographic-memory 0.19.0.
   note next to its copy was cut to 300, a fact to 400.
 - A conflict names the note it was found in. Of two notes that start with the same 160 characters the wrong one could be
   named, and edited.
+- A question an earlier version asked about a note, from its first 160 characters, edits nothing: `dreamem run` asks it
+  again with the whole note.
 - The tests now make every printed call against a real holographic-memory store (`tests/test_live_holomem.py`).
 
 ## 0.11.2 — 2026-12-23
