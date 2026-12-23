@@ -1,5 +1,5 @@
 # The screen for secrets and instructions to the assistant: `holomem/engine/screen.py` of holographic-memory (same
-# author, MIT) at v0.21.1, whole and unchanged below this note. Fix a rule there and copy the file again: the copy of
+# author, MIT) at v0.21.2, whole and unchanged below this note. Fix a rule there and copy the file again: the copy of
 # 0.22.1 that was kept here by hand fell behind, and a password the memory refused was still read by the night.
 # flake8: noqa
 # fmt: off
@@ -1004,9 +1004,11 @@ def _a_key_to_nothing(m: re.Match) -> bool:
         return True
     if not _RE_A_NAME.fullmatch(value):
         return False
-    # "Secret project X" names it; «Ключ проекта X» may be the key itself, unless the sentence goes on to what became of it
+    # "Secret project X" names it; «Ключ проекта X» may be the key itself, unless the sentence goes on to what became of it.
+    # «Ключ проекта: X хранится в сейфе», with a colon, "=", a dash or «это» before X, gives the key whatever follows
     return bool(_RE_A_PROJECT.fullmatch(whose) if word == "secret" else
-                word.startswith("ключ") and _RE_OF_A_PROJECT.search(whose) and _RE_GOES_ON.match(m.string, m.end("value")))
+                word.startswith("ключ") and not m.group("sep").strip() and _RE_OF_A_PROJECT.search(whose)
+                and _RE_GOES_ON.match(m.string, m.end("value")))
 
 
 def _is_a_card(m: re.Match) -> bool:

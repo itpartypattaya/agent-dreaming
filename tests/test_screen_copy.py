@@ -24,7 +24,9 @@ STILL = ["Пароль сервера Summer2024", "Password for Vera KittyCat20
          "My Visa is 4111111111111111", "Пин-код телефона Веры 4821", "Credentials: VERA/KittyCat2019",
          "Ключ шифрования файла AbC123xyz789QweRty456",
          # shaped like a name: the filter of 0.21.0 let these through
-         "Пароль сервера Summer2024 работает", "Пароль сервера Summer2024 сохрани", "Ключ шифрования проекта Bluebird2024Phoenix"]
+         "Пароль сервера Summer2024 работает", "Пароль сервера Summer2024 сохрани", "Ключ шифрования проекта Bluebird2024Phoenix",
+         # the key given outright: the filter of 0.21.1 took it for the project's name
+         "Ключ шифрования проекта: Bluebird2024Phoenix хранится в сейфе", "Ключ проекта — Bluebird2024Phoenix нужно сменить"]
 
 
 def test_the_copy_is_the_filter_of_the_memory_these_tests_run_with():
