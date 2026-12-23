@@ -113,7 +113,7 @@ def _foreign(inner: str) -> str:
     """What is not ours between the marks. Codex appends a new table at the end of its file — inside our block, before
     its end mark (``[tui] screen_reader_detection_done = true``, seen live): kept, never removed with the block. Ours is
     each ``[[hooks.SessionStart.hooks]]`` table running ``dreamem hook session-start`` and the empty
-    ``[[hooks.SessionStart]]`` header before it, whatever Python path an older install wrote."""
+    ``[[hooks.SessionStart]]`` header with no other hook under it, whatever Python path an older install wrote."""
     chunks: list[list[str]] = [[]]
     for line in inner.splitlines():
         if line.lstrip().startswith("["):
@@ -126,9 +126,14 @@ def _foreign(inner: str) -> str:
     ours = [header(c) == "[[hooks.SessionStart.hooks]]" and
             any("dreamem hook session-start" in line for line in c) for c in chunks]
     for i, c in enumerate(chunks):
-        if (header(c) == "[[hooks.SessionStart]]" and not any(line.strip() for line in c[1:])
-                and i + 1 < len(chunks) and ours[i + 1]):
-            ours[i] = True
+        if header(c) != "[[hooks.SessionStart]]" or any(line.strip() for line in c[1:]):
+            continue
+        group = []  # the hooks under this header: a table of another name ends them
+        for j in range(i + 1, len(chunks)):
+            if header(chunks[j]) != "[[hooks.SessionStart.hooks]]":
+                break
+            group.append(ours[j])
+        ours[i] = bool(group) and all(group)  # one of theirs in the group needs the header
     kept = "\n".join(line for c, mine in zip(chunks, ours, strict=True) if not mine for line in c)
     return kept.strip("\n")
 

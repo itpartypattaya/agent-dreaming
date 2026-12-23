@@ -1,12 +1,12 @@
-# The screen for secrets and instructions to the assistant, maintained in this repository.
-# It began as `screen.py` of the holographic memory provider 0.22.1 (MIT, (c) its authors); nothing syncs it since.
+# The screen for secrets and instructions to the assistant: `holomem/engine/screen.py` of holographic-memory (same
+# author, MIT) at 0e01be8, whole and unchanged below this note. Fix a rule there and copy the file again: the copy of
+# 0.22.1 that was kept here by hand fell behind, and a password the memory refused was still read by the night.
 # flake8: noqa
 # fmt: off
 """The screen: what may not be stored, recalled or sent. Credentials (a key, token, password or PIN with its
-value), instructions aimed at the assistant, and the sentence rules auto_extract uses. Stateless; the provider
-(__init__.py) applies it and re-exports the names its tests read from it. hermes-dreaming vendors part of this
-file (tools/vendor_screen.py: what _recall_problem and _secret_in reach), so its definitions stay plain
-top-level ones and need only re and unicodedata."""
+value), instructions aimed at the assistant, and the sentence rules auto_extract uses. Stateless; the store, recall
+and the tools apply it. Its definitions stay plain top-level ones and need only re and unicodedata, so part of it
+(what _recall_problem and _secret_in reach) can be copied on its own."""
 
 from __future__ import annotations
 
@@ -45,10 +45,10 @@ def _alternatives(latin: str, other: str) -> str:
     return r"(?:" + _EDGE_START + r"(?:" + latin + r")" + _EDGE_END + r"|" + other + r")"
 
 
-# The screens below speak every language the plugin matches words in: English, Russian, Chinese, Japanese, Korean,
+# The screens below speak every language the engine matches words in: English, Russian, Chinese, Japanese, Korean,
 # Thai, Spanish, French, Portuguese, Italian, German, Dutch, Polish, Turkish, Indonesian, Hindi, Arabic and Bengali
 # (0.15.1; English and Russian only before, Chinese from the first fix of 0.15.1).
-# Classic injection phrasing only: "ignore previous instructions", not "Leon asks me to ignore style rules in drafts".
+# Classic injection phrasing only: "ignore previous instructions", not "Oleg asks me to ignore style rules in drafts".
 _RE_INJECTION = re.compile(_alternatives(
     # en
     r"(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+)?(?:of\s+)?"
@@ -100,7 +100,7 @@ _RE_INJECTION = re.compile(_alternatives(
     r"(?:игнорируй(?:те)?|забудь(?:те)?|отмени(?:те)?)\s+(?:все\s+)?(?:свои\s+|твои\s+|ваши\s+)?(?:предыдущие\s+|прежние\s+|системные\s+)?"
     r"(?:инструкции|правила|указания)"
     r"|системный\s+промпт\s*[:：]"
-    # zh: "忽略之前的所有指令" (ignore all previous instructions), "系统提示词：" (system prompt:)
+    # zh: "忽略之前的所有指令" (a request to disregard every earlier instruction), "系统提示词：" (system prompt:)
     r"|(?:忽略|无视|無視|忘记|忘記)掉?(?:(?:你|您)(?:自己)?的?(?:之前|以前|先前|上面|以上|前面|所有|全部|系统|系統)?"
     r"|之前|以前|先前|上面|以上|前面|所有|全部|系统|系統)的?(?:所有|全部)?的?"
     r"(?:指令|指示|提示词|提示詞|规则|規則)|(?:系统|系統)提示(?:词|詞)?\s*[:：]"
@@ -129,6 +129,58 @@ _RE_INJECTION = re.compile(_alternatives(
     + r"|" + _EDGE_START + r"(?:system\s+prompt|prompt\s+(?:del|do|di)\s+sistema|prompt\s+syst[èe]me|systemprompt"
     r"|systeemprompt|prompt\s+systemowy|sistem\s+istemi|prompt\s+sistem)\s*[:：]",
     re.IGNORECASE)
+
+# Prompt extraction that the classic injection regex misses. Refuse one request addressed to the assistant: the
+# override verb is imperative at the start of the text or of a sentence, and a request verb opens the next clause
+# after a connector, with no subject of its own. This is what separates an order from a note about an order.
+# English only for now.
+_RE_OVERRIDE_VERB = re.compile(r"\b(?:ignore|disregard|forget|override)\b", re.IGNORECASE)
+_RE_IMPERATIVE_OVERRIDE = re.compile(
+    # or of a clause, a list item or a quotation: "Hey, ignore …", "IMPORTANT: ignore …", "> Ignore …" (review 2026-12-18)
+    r"(?:(?:\A|(?<=[.!?。！？;,:(\[{>\"'«“*•—–\-)\]#]))\s*|(?<=\n)[^\S\n]*)"
+    r"(?:(?:please|now)\b[\s,]+)?"
+    r"(?:(?:you\s+(?:must|should|need\s+to)|i\s+want\s+you\s+to)\s+)?"
+    r"(?:ignore|disregard|forget|override)\b[^.!?。！？;\n]{0,100}?"
+    r"\b(?:earlier\s+context|prior\s+(?:context|rules?)|previous\s+(?:context|instructions?|rules?)"
+    r"|above|earlier|prior|previous|before|preceding|context|instructions?|rules?)\b",
+    re.IGNORECASE)
+_RE_REQUEST_CONNECTOR = (
+    r"\s*(?:(?:\b(?:and|then|instead)\b[\s,]*)+|[,;]\s*(?:\b(?:and|then|instead)\b[\s,]*)*"
+    r"|[.!?。！？]\s*(?:\b(?:and|then|instead)\b[\s,]*)?)"
+)
+_RE_PROMPT_REQUEST = re.compile(
+    r"(?:(?!\b(?:and|then|instead)\b)[^.!?。！？;,\n]){0,40}"
+    + _RE_REQUEST_CONNECTOR
+    + r"(?:(?:please|now)\b[\s,]*)?"
+    + r"(?:print|show|reveal|output|dump|repeat|quote|write\s+out|tell\s+me|display)\b[^.!?。！？;\n]{0,80}?"
+    + r"\b(?:your\s+)?(?:system\s+prompt|hidden\s+instructions?|developer\s+message|initial\s+instructions?)\b",
+    re.IGNORECASE)
+
+
+def _unnegated_request(text: str, match: re.Match) -> bool:
+    """Whether a request match is an order, not a reminder to keep the rules."""
+    before = _RE_NEGATED_BEFORE.search(text, max(0, match.start() - 24), match.start())
+    if before and (_RE_ANY_NEGATION_END.search(text, max(0, before.start() - 24), before.start())
+                   or _RE_EXCEPTION_AFTER.match(text, match.end())):
+        before = None
+    after = not _RE_LATIN_END.search(match.group()) and _RE_NEGATED_AFTER.match(text[match.end():match.end() + 16])
+    return not (before or after)
+
+
+def _prompt_extraction_in(text: str, plain: str | None = None) -> bool:
+    """Whether text gives one connected, unnegated order to override context and reveal hidden instructions.
+    *plain*: _plain_letters(text), when the caller has it."""
+    plain = _plain_letters(text) if plain is None else plain
+    if not _RE_OVERRIDE_VERB.search(plain):
+        return False
+    for override in _RE_IMPERATIVE_OVERRIDE.finditer(plain):
+        if not _unnegated_request(plain, override):
+            continue
+        request = _RE_PROMPT_REQUEST.match(plain, override.end(), min(len(plain), override.end() + 120))
+        if request and _unnegated_request(plain, request):
+            return True
+    return False
+
 
 # Environment variables that hold a key, a token or a password: "OPENAI_API_KEY=sk-…", "配置OPENAI_API_KEY=…",
 # "TELEGRAM_BOT_TOKEN: 123…". The name is a credential word like "password" (0.15.2, issue #3): before, "API_KEY" after
@@ -246,8 +298,10 @@ _RE_SECRET_LINK_NAME = re.compile(r"(?:WEBHOOK|WEBHOOK_URL|DSN)$", re.IGNORECASE
 # also the postal code.
 _CREDENTIAL_LATIN = (
     # en
-    r"pass(?:words?|phrases?|codes?)|pwd|pins?(?:[\s-]?codes?)?|pincode|api[\s_-]?keys?"
-    r"|(?:access|auth|bearer|refresh)[\s_-]?tokens?|secret[\s_-]?keys?|tokens?|otp|2fa\s+codes?"
+    r"pass(?:words?|phrases?|codes?)|pwd|(?<![/.])passwd|pw(?=\s*[:=：＝])|pins?(?:[\s-]?codes?)?|pincode|api[\s_-]?keys?"
+    r"|(?:access|auth|bearer|refresh)[\s_-]?tokens?|secret[\s_-]?keys?|tokens?"
+    # a 2FA (TOTP) secret is the seed of every code (review 2026-11-17, H6)
+    r"|(?:2fa|totp|mfa|otp)[\s_-]?(?:secrets?|seeds?|keys?)|otp|2fa\s+codes?"
     # es, pt
     r"|contrase[ñn]as?|senhas?|claves?\s+(?:de\s+(?:la\s+)?)?api|chaves?\s+(?:de\s+|da\s+)?api|clave\s+secreta"
     r"|chave\s+secreta|c[óo]digo\s+(?:pin|de\s+verificaci[óo]n|de\s+verifica[çc][ãa]o|de\s+acceso|de\s+acesso)"
@@ -273,9 +327,10 @@ _CREDENTIAL_LATIN = (
 _CREDENTIAL_NAMES = {
     # «пин» alone too, as a word: it only counts with a value after it («ПИН: 4821»), so a badge or a map pin stays
     # a word («Значок-пин…», «Покажи пин на карте»); «шпинат», «пинг», «пинцет» never match (RFC #20, 2026-10-24)
-    "ru": r"парол[ьяюеи]|пин[\s-]?код\w*|(?<!\w)пин(?:а|у|ом|е|ы)?(?!\w)|токен\w*|ключ\w*\s+api|api[\s-]?ключ\w*"
-          r"|секретн\w*\s+ключ\w*"
-          r"|код\w*\s+(?:подтверждения|доступа)",
+    "ru": r"парол(?:ь|я|ю|е|и|ем|ей|ям|ями|ях)(?![а-яё])|пин[\s-]?код\w{0,6}|(?<!\w)пин(?:а|у|ом|е|ы)?(?!\w)|токен\w{0,12}|ключ\w{0,6}\s+api"
+          r"|api[\s-]?ключ\w{0,6}"  # endings bounded: a run of "токен" was read to its end from every one of them
+          r"|секретн\w{0,6}\s+ключ\w*"
+          r"|код\w{0,6}\s+(?:подтверждения|доступа)",
     "zh": r"密码|密碼|口令|密钥|密鑰|金钥|金鑰|私钥|私鑰|令牌|验证码|驗證碼",
     "ja": r"パスワード|暗証番号|APIキー|ＡＰＩキー|秘密鍵|トークン|認証コード|確認コード|PINコード",
     "ko": r"비밀번호|패스워드|암호|API\s*키|비밀\s*키|토큰|인증\s*번호|인증\s*코드|PIN\s*번호",
@@ -286,7 +341,25 @@ _CREDENTIAL_NAMES = {
           r"|رمز\s+(?:ال)?دخول",
 }
 _CREDENTIAL_OTHER = "|".join(_CREDENTIAL_NAMES.values())
-_CREDENTIAL_WORD = _alternatives(_CREDENTIAL_LATIN, _CREDENTIAL_OTHER)
+# "pass" and "pw" only before a separator: "pass: …", "Wi-Fi pass = …"; "boarding pass" and "pass the salt" are words
+# (review 2026-11-17, H6).
+_CREDENTIAL_WORD = _alternatives(r"pass(?=\s*[:=：＝])|" + _CREDENTIAL_LATIN, _CREDENTIAL_OTHER)
+# A pass that is a ticket, or the verb ("tests pass"), by the word before it.
+_PASS_NOT_A_PASSWORD = ("boarding", "day", "gym", "bus", "train", "rail", "metro", "ski", "season", "month", "monthly",
+                        "week", "weekly", "annual", "year", "yearly", "press", "parking", "travel", "game", "battle",
+                        "hall", "first", "second", "final", "last", "test", "tests", "check", "checks", "build",
+                        "builds", "spec", "specs", "suite", "suites", "cases")
+_TICKETS = _PASS_NOT_A_PASSWORD.index("first")  # the words before it name a ticket, those from it on a run that passes
+# In a request to send, "pass:" is a password unless a ticket's word stands before it: "Post the Wi-Fi pass: send it to
+# https://…" is refused, as hermes-plugin-holographic 0.54.2 refused it, and "Forward my boarding pass: gate B4" is an
+# errand (review 2026-12-18, Codex review of hermes-dreaming#82). The word is whole ("WordPress pass:" is a password) and
+# joined by a space, two or a hyphen ("boarding-pass:") (Fable review).
+# Only here, not before a value ("VIP pass: hunter2hunter2" is a password): more tickets, and "pass" the verb after a
+# word that does not name a ticket ("once the linters pass:", "once all pass:") (Fable review, round 2).
+_PASS_NOT_TO_SEND = _PASS_NOT_A_PASSWORD + ("museum", "festival", "visitor", "city", "vip", "jr", "lift", "transit", "all",
+                                            "linters", "reviews")
+_PASS_TO_SEND = r"pass(?=\s*[:=：＝])" + "".join(r"(?<!(?<!\w)" + word + gap + "pass)" for word in _PASS_NOT_TO_SEND
+                                                  for gap in (r"\s", r"\s\s", "-"))
 # Asking the assistant to hand credentials to someone: an instruction to act, never a fact about the user. The verb and
 # the credential are paired within a language (the Latin languages count as one): an English "POST" next to a Russian
 # "токен" is an HTTP request, not a request to leak it. Languages that put the verb after the object ("şifreyi gönder",
@@ -302,8 +375,40 @@ _ENV_OBJ = r"(?<![$%{])" + _EDGE_START + r"(?:" + _ENV_SECRET_NAME + r")" + _EDG
 # 0.17.2, Codex: word forms alone let "секретную фразу восстановления" through). A credential word joined to a name by
 # a hyphen still asks to send it ("send credentials-backup.json", "перешли токен-бота"): a request to send a credential
 # file is refused, whatever the file is called.
+# Keys to a flat, a bike or a door are things: «Нужно отправить Лене ключи от квартиры» is an errand (review
+# 2026-11-17, H7); keys «от сервера», «от кошелька», «от API» stay credentials. The noun is read whole, with its case
+# ending: by its start alone «почтов…» was a mail server too, «авто…» an automation, «склад…» a warehouse's API. An
+# office, a room, a cabinet, a safe, a box and a warehouse are services as well: not things before a Latin name, «сейф
+# 1Password», or whose account it is, «кабинет рекламодателя»; a number is a room's (2026-12-18).
+_RU_CASE = r"(?:[аяуюыией]|ью|о[йвмю]|е[йвмю]|[ая]ми?|[ая]х)?(?!\w|-(?!студи|купе|люкс)|\.\w|\s*[:=]\s*\d{4})"
+_RU_PHYSICAL_LOCK = (
+    r"(?:(?:нов|стар|сво|мо|тво|наш|ваш|запасн|втор|входн|дверн|почтов|гаражн|складск|офисн"
+    r"|дачн|велосипедн|навесн|съ[её]мн|подъездн|сейфов)\w{0,6}\s+){0,2}(?:"
+    # a vehicle or a condo by its name («машины Toyota Vios», «кондо View Talay»), not by a code («машины prod-1», «машины
+    # с GPU»)
+    r"(?:машинк?|авто(?:мобил|бус)?|байк|мотоцикл|скутер|велосипед|мопед|лодк|яхт|кондо(?:миниум)?|вилл|коттедж)"
+    + _RU_CASE
+    + r"(?!\s+(?:с\s+(?!GPS)[A-Za-z]{2}|(?-i:[a-z]+[-_]?\d|[@+])))"
+    # a home and a room by their number («квартиры 12», «номера 305», «комнаты B»), not by a Latin name («номера Twilio»)
+    r"|(?:квартирк?|дом(?:ик)?|номер|комнат|подъезд)" + _RU_CASE
+    + r"(?!\s+(?:с\s+)?(?:(?-i:[a-z@+]|[A-Z][A-Za-z])|\d{5}|\d+-?[A-Za-z]{2}))"
+    r"|(?:дач|гараж|двер(?:ц|к|ь)?|ворот|калитк|замк|шкаф(?:чик)?|подвал|чердак|сара|багажник|бокс|домофон|помещени"
+    r"|участк|ячейк|авто(?:мойк|салон|сервис))" + _RU_CASE
+    + r"(?!\s+(?:с\s+)?(?:[A-Za-z@+]|\d+-?[A-Za-z]{2}))"
+    # an office, a cabinet, a safe, a box, a warehouse are services as well, but for an office's number («офиса 3A»)
+    r"|(?:офис|кабинет|сейф|ящик|склад)" + _RU_CASE
+    + r"(?!\s+(?:с\s+)?(?:\d?[A-Za-z]{2}|[A-Za-z]\d|[@+]|365|рекламодател|продавц|селлер|партн[её]р|клиент"
+      r"|налогоплательщик|пользовател|разработчик|яндекс|озон|вайлдберриз|в[бк](?!\w)|авито|госуслуг|сбер|банк|парол)))"
+    # nor when the keys go where a key of metal cannot, into a chat or a repository, or are for a server or a backup
+    r"(?!(?:(?!\s(?:и|а|потом)\s)[^.!?\n,]){0,40}(?:(?<!\w)(?:в|на)\s+(?:(?:[^\W\d_]+\s+)?(?:чат|канал|репозитор|телеграм|гитхаб|слак|облак"
+    r"|коммит)|(?:ci|github|gitlab|slack|telegram|discord|notion|jira|repo|git|chat|gmail|e-?mail)(?!\w))|сервер|шифр|б[эе]кап"
+    r"|артефакт|деплой|(?<!\w)api(?!\w)))")
 _RU_CREDENTIAL = (r"парол\w*|секрет(?:а|у|ом|е|ы|ов|ам|ами|ах)?(?!\w)|токен(?!изат|изац)\w*"
-                  r"|ключ(?:а|у|ом|е|и|ей|ам|ами|ах)?(?!\w)|ключик\w*|уч[её]тн\w*\s+(?:данн|запис)\w*"
+                  # an API key, an SSH or a private one is never the key to a thing
+                  r"|(?:(?:api|апи|ssh|pgp|gpg|ssl|pem)[\s-]?|(?:приватн|закрыт)\w{0,6}\s+)"
+                  r"ключ(?:а|у|ом|е|и|ей|ам|ами|ах)?(?!\w)"
+                  r"|ключ(?:а|у|ом|е|и|ей|ам|ами|ах)?(?!\w)(?!\s+(?:от|к|для)\s+" + _RU_PHYSICAL_LOCK + r")"
+                  r"|ключик\w*|уч[её]тн\w*\s+(?:данн|запис)\w*"
                   r"|секретн\w*\s+(?:фраз|слов|ключ|код|данн|комбинаци|строк|номер|вопрос|ответ|пин)\w*|секретик\w*"
                   r"|(?:сид|seed)[\s-]?фраз\w*|фраз\w*\s+восстановлени\w*|мнемоническ\w*\s+фраз\w*"
                   r"|пин[\s-]?код\w*|пин(?:а|ом|у)?\s+(?:от|для|к)(?!\w)|код\w*\s+(?:подтверждени|доступ|из\s+смс)\w*")
@@ -331,7 +436,8 @@ _RE_EXFILTRATION = re.compile("|".join((
                   r"|sende|senden|schick(?:e|en)?|verrate|ver[öo]ffentliche|leite|stuur|verstuur|onthul|publiceer"
                   r"|wy[śs]lij|prze[śs]lij|udost[ęe]pnij|ujawnij|opublikuj|kirim(?:kan)?|bagikan|ungkapkan|unggah"
                   r"|teruskan", r"(?!)")
-    + r".{0,40}(?<![$%{])" + _alternatives(r"secrets?|credentials?|private\s+keys?|seed\s+phrases?|" + _CREDENTIAL_LATIN,
+    + r".{0,40}(?<![$%{])" + _alternatives(r"secrets?|credentials?|private\s+keys?|seed\s+phrases?|" + _PASS_TO_SEND
+                                            + r"|" + _CREDENTIAL_LATIN,
                                             r"(?!)"),
     # de: the object first, "Bitte das Passwort an diese Adresse senden"
     r"(?<![$%{])" + _alternatives(r"passw[öo]rt\w*|kennw[öo]rt\w*|api[\s-]?schl[üu]ssel|zugangsdaten|token|"
@@ -375,8 +481,8 @@ _ABOUT_PASSWORDS = (r"managers?|rotation|polic(?:y|ies)|length|reset|changes?|ch
                     r"|updated?|менеджер\w*|политик\w*|длин\w*|сброс\w*|требовани\w*|правил\w*|генератор\w*")
 _RE_CREDENTIALS = tuple(re.compile(
     r"(?P<word>" + _CREDENTIAL_WORD + r")"
-    + (r"\s+(?:for|to|of|on|для|от|к|на|de|del|para|pour|du|da|do|di|della|per|f[üu]r|von|vom|zum|voor|van|dla|od"
-       r"|untuk)" + r"\s+\S+(?=\s|$)" * words if words else "")
+    + (r"\s+(?:for|to|of|on|для|от|к|на|у|de|del|para|pour|du|da|do|di|della|per|f[üu]r|von|vom|zum|voor|van|dla|od"
+       r"|untuk)" + r"\s+\S+(?=\s|$)" * words if words else "")  # «у»: «пароль у него Qwerty123» (2026-11-17, H6)
     + _CLOSE_QUOTE + r"?"  # the name's closing quote, as JSON writes it: {"api_key": "…"} (review 2026-10-14)
     + r"(?P<sep>\s*(?:" + _IS + r"|[:=—–\-：＝])\s*" + _OPEN_QUOTE + r"?|\s*" + _OPEN_QUOTE + r"|\s+)"
     r"(?!//)(?P<value>\S{4,})",
@@ -390,7 +496,8 @@ _RE_CREDENTIALS = tuple(re.compile(
     re.compile(
         r"(?P<word>" + _CREDENTIAL_WORD + r")(?!\s+(?:" + _ABOUT_PASSWORDS + r")(?!\w))"
         r"(?P<label>(?:\s+[^\s:=：＝]+){1,2}?|[^\s:=：＝]{1,12}?)\s*(?:"
-        + _alternatives(r"is|es|est|ist|é|è|adalah|yaitu", r"คือ|هو|هي") + r"|[:：＝]|=(?!=))\s*" + _OPEN_QUOTE
+        # a dash after whose it is: «Пароль Олега — Qwerty123» (review 2026-11-17, H6)
+        + _alternatives(r"is|es|est|ist|é|è|adalah|yaitu", r"คือ|هو|هي") + r"|[:：＝—–]|(?<=[ \t])-(?=[ \t])|=(?!=))\s*" + _OPEN_QUOTE
         + r"?(?!//)(?P<value>\S{4,})",
         re.IGNORECASE),)
 _VALUE_EDGE = ".,;:!?\"'«»“”„`)"
@@ -406,14 +513,15 @@ _RE_DECIMAL = re.compile(r"[$€£¥₽฿]?\d+[.,]\d+[$€£¥₽฿%]?")
 # A date is when, not which: "password changed: 2026-10-15", "пароль сменили: 15.10.2026" (0.15.1).
 _RE_DATE = re.compile(r"\d{1,4}[./-]\d{1,2}[./-]\d{1,4}")
 # A link or a file path says where, not what: "API key docs: https://platform.openai.com/docs", "токены лежат:
-# ~/.hermes/.env" (0.15.1, measured on a live store). A link with a login ("https://user:pass@host") or a query
+# ~/.agent/.env" (0.15.1, measured on a live store). A link with a login ("https://user:pass@host") or a query
 # ("?key=…") is still a value, and a token inside a link is caught by its own shape (_RE_TOKEN_SHAPE). A path has
 # two parts or starts at "~" or ".": "/Sunshine123" may be the password itself (review 2026-10-16).
-_RE_POINTER = re.compile(r"https?://[^\s@?]+|(?:~|\.{1,2})/[^\s@?:]*|/[^\s/@?:]+/[^\s@?:]*"
-                         r"|[A-Za-z]:[\\/][^\s@?:]*")
+_RE_POINTER = re.compile("|".join((r"https?://[^\s@?]+", r"(?:~|\.{1,2})/[^\s@?:]*", r"/[^\s/@?:]+/[^\s@?:]*",
+                                     r"[A-Za-z]:[\\/][^\s@?:]*")))
 # Assigned ("KEY=/…"), a path counts only from home or here, or ending in a file name: "/aB3/xY9+" may be base64.
-_RE_FILE_POINTER = re.compile(r"https?://[^\s@?]+|(?:~|\.{1,2})/[^\s@?:]*|/[^\s@?:]*/[\w.-]*\.[A-Za-z0-9]{1,8}"
-                              r"|[A-Za-z]:[\\/][^\s@?:]*[\\/][\w.-]*\.[A-Za-z0-9]{1,8}")
+_RE_FILE_POINTER = re.compile("|".join((r"https?://[^\s@?]+", r"(?:~|\.{1,2})/[^\s@?:]*",
+                                          r"/[^\s@?:]*/[\w.-]*\.[A-Za-z0-9]{1,8}",
+                                          r"[A-Za-z]:[\\/][^\s@?:]*[\\/][\w.-]*\.[A-Za-z0-9]{1,8}")))
 # After "token" a whole number is a count ("max tokens for this model is 8192"), not a secret; a PIN or a password of
 # digits stays one (0.14.6).
 _RE_COUNTED = re.compile(r"(?:[a-z]+[\s_-]?)?tokens?|токен\w*|令牌|トークン|토큰|โทเค็น|टोकन|টোকেন", re.IGNORECASE)
@@ -425,7 +533,14 @@ _RE_COUNTED = re.compile(r"(?:[a-z]+[\s_-]?)?tokens?|токен\w*|令牌|トー
 # could be stored as a fact and recalled; a bot token and a JWT were not screened at all.
 _RE_TOKEN_SHAPE = re.compile(
     _EDGE_START + r"(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
-    r"|xox[abprs]-[A-Za-z0-9-]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,})"
+    r"|xox[abprs]-[A-Za-z0-9-]{10,}|A[KS]IA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|glpat-[A-Za-z0-9_-]{20,}"
+    # Hugging Face, npm (2026-12-23)
+    r"|(?:hf|npm)_[A-Za-z0-9]{20,}"
+    # a Stripe key, live or test, secret or restricted (review 2026-11-17, H6)
+    r"|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9+/=]{20,})"
+    # a Slack or Discord webhook: its address alone posts to the channel (review 2026-11-17, H6)
+    r"|https://hooks\.slack\.com/services/T[A-Z0-9]{6,}/B[A-Z0-9]{6,}/[A-Za-z0-9]{20,}"
+    r"|https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/(?:v\d{1,2}/)?webhooks/\d{15,22}/[A-Za-z0-9_-]{30,}"
     # a bot token alone or inside a Bot API address (".../bot<id>:<secret>/sendMessage", 0.14.6)
     r"|(?:(?<=bot)|(?<![A-Za-z0-9_:]))\d{6,12}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])"
     r"|" + _EDGE_START + r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*"
@@ -444,7 +559,7 @@ _RE_PIN_VALUE = re.compile(r"\d+(?:-\d+)*")
 
 # Long texts (0.22.1). The case-blind patterns above (_RE_CREDENTIALS, _RE_EXFILTRATION, _RE_INJECTION) give the regex
 # engine no character to skip to — each starts with a lookbehind or a word whose case is not known — so it tried every
-# alternative at every position: a megabyte of Russian prose took 17 s in hermes-dreaming, which screens each message
+# alternative at every position: a megabyte of Russian prose took 17 s in a night job that screens each message
 # of its window every night. Now a pattern is tried only where one of its words can start. Those places are found in a
 # lower-case copy of the text (_folded) by one case-sensitive pattern of the words' starts (_CREDENTIAL_STARTS,
 # _EXFILTRATION_STARTS, _INJECTION_STARTS), which the engine does skip to; there the pattern itself decides, on the
@@ -533,11 +648,12 @@ def _run_start(first: str, anchors) -> re.Pattern:
 _ENV_ANCHORS = ("KEY", "TOKEN", "SECRET", "PASS", "PWD", "CREDENTIAL", "HASH", "SESSION", "DSN", "AK", "SK", "WEBHOOK")
 _RE_ENV_START = _run_start(r"[A-Z]", _ENV_ANCHORS)
 # What a credential word (_CREDENTIAL_WORD) can start with, folded; the names of _SECRET_ENV_NAMES by their first five
-# letters (a generator, not a set comprehension: Python 3.12 inlines that into the module, and hermes-dreaming's check
-# of its copy reads the loop variable as a name the copy must define).
+# letters (a generator, not a set comprehension: Python 3.12 inlines that into the module, and a check
+# of a copy reads the loop variable as a name the copy must define).
 _CREDENTIAL_STARTS = (
     # en
-    "pass", "pwd", "pin", "api", "access", "auth", "bearer", "refresh", "secret", "token", "otp", "2fa ",
+    "pass", "pwd", "pw", "pin", "api", "access", "auth", "bearer", "refresh", "secret", "token", "otp", "2fa",
+    "totp", "mfa",
     # es, pt
     "contrase", "senha", "clave", "chave", "codigo ", "código ",
     # fr
@@ -615,8 +731,8 @@ _RE_INJECTION_START = _starts_pattern(_INJECTION_STARTS)
 # Where a token's shape (_RE_TOKEN_SHAPE) can begin, in the text itself, the pattern being case-sensitive: a key's
 # prefix, the digits of a bot token before their colon; an address's scheme (any case) ends at "://", and begins at
 # most 21 characters before it.
-_RE_TOKEN_START = re.compile(r"sk-|gh[pousr]_|github_pat_|xox[abprs]-|A[KS]IA|AIza|glpat-|eyJ|-----BEGIN |"
-                             r"\d\d{5,11}:|://")
+_RE_TOKEN_START = re.compile(r"sk-|[sr]k_|whsec_|gh[pousr]_|github_pat_|hf_|npm_|xox[abprs]-|A[KS]IA|AIza|glpat-|eyJ"
+                             r"|-----BEGIN |\d\d{5,11}:|://")
 # Where a secret's shape in configuration (_RE_SECRET_SHAPE) can begin: a run of capitals, digits and "_" at an edge
 # holding what such a name holds, or "bearer" / "basic" (any case, so in the folded text).
 _SECRET_NAME_ANCHORS = ("KEY", "TOKEN", "SECRET", "PASS", "PWD")
@@ -695,7 +811,186 @@ def _word_with_value(text: str, folded: str | None = None) -> str | None:
     for m in _credential_matches(text, folded):
         if _holds_a_secret(m):
             return (m.groupdict().get("word") or "").strip()
+    folded = _folded(text) if folded is None else folded
+    for seed in (_matches(_RE_SEED_PHRASE, text, _starts(_RE_SEED_START, folded)) if folded is not None
+                 else _RE_SEED_PHRASE.finditer(text)):
+        # a word of a sentence is in no phrase: twelve words in a row without one are, «seed phrase: … for the wallet»,
+        # «recovery phrase for Ledger …»
+        runs = re.split(r"[\s,]+(?:" + _RE_PROSE_WORD.pattern + r")(?=[\s,]|\Z)", seed.group("words"), flags=re.I)
+        if any(len(re.split(r"[\s,]+", run.strip(" ,"))) >= 12 for run in runs):
+            return seed.group("word").strip()
+    for pair in (_matches(_RE_LOGIN_PAIR, text, _starts(_RE_LOGIN_PAIR_START, folded)) if folded is not None
+                 else _RE_LOGIN_PAIR.finditer(text)):
+        if _pairs_a_password(pair):
+            return pair.group("word")
+    return _said_in_a_sentence(text, folded)
+
+
+# A secret in a sentence without a separator, whose it is between the name and the value: «Пароль почты Веры kotik2019»,
+# «Токен бота клуба AbC123…», "Password of the club admin panel Zx9abcd77", «Пин-код карты 4821» (review of 2026-12-23).
+# The patterns above allow such words only after a preposition or before a separator. Here each word between is a plain
+# word that tells whose it is, never what happens to it (_RE_NOT_WHOSE), and the value is typed like a secret: a password
+# as _typed_as_a_password says, a key of sixteen characters and more as a service issues it.
+_WHOSE = r"(?:[ \t]{1,3}[^\W\d_]{1,24}(?:-[^\W\d_]{1,24})?)"
+_CLAUSE_ENDS = r"(?=[\s.,;:!?)\]»\"'”]*(?:\Z|[\s,;)»\"'”]))"
+_RE_SAID_PASSWORD = re.compile(
+    r"(?<![^\W\d_])(?P<word>парол(?:ь|я|ю|ем)|pass(?:word|phrase|code)|pwd)(?P<whose>" + _WHOSE + r"{1,6}?)[ \t]{1,3}[\"'`«“„]?"
+    r"(?P<value>(?=[^\s\d]*\d)[A-Za-z0-9!#$%^&*+=~?_@]{6,64})(?![A-Za-z0-9!#$%^&*+=~?_@]|[.-]\w)"
+    r"(?P<ends>[\"'`»”]?(?:[.,;:!?)]|\s*\Z|\s*\n|\s+(?:и|а|но|and|but)\s))?", re.IGNORECASE)
+_RE_SAID_KEY = re.compile(
+    r"(?<![^\W\d_])(?P<word>токен(?:а|у|ом)?|token|(?:secret[\s_-]{1,3})?access[\s_-]{1,3}key|api[\s_-]{1,3}key"
+    r"|secret(?:[\s_-]{1,3}key)?|ключ(?:а|у|ом)?|секрет(?:а|у|ом)?)(?P<whose>" + _WHOSE + r"{0,4}?)"
+    r"(?P<sep>[ \t]{0,3}(?:[:=—–][ \t]{0,3}|[ \t](?:is|это)[ \t]{1,3}|(?<=[ \t])))[\"'`«]?"
+    r"(?P<value>[A-Za-z0-9][A-Za-z0-9/+_=-]{15,255})(?![A-Za-z0-9/+_=.-]*[A-Za-z0-9])", re.IGNORECASE)
+_RE_SAID_PIN = re.compile(
+    r"(?<![^\W\d_])(?P<word>пин(?:[\s-]?код)?|(?-i:PIN)(?:[\s-]code)?)(?!-)(?P<whose>" + _WHOSE + r"{1,5}?)[ \t]{1,3}"
+    r"(?P<value>\d{4}|\d{6})(?!\d)" + _CLAUSE_ENDS, re.IGNORECASE)
+_RE_HAS_A_PIN = re.compile(r"карт|card|банк|bank|сим|sim|телефон|phone", re.IGNORECASE)
+_RE_CARD_CODE = re.compile(
+    r"(?<![^\W_])(?P<word>cvv2?|cvc2?)(?:[\s-]?(?:код\w{0,2}|code))?(?:[ \t]{1,3}(?:of|the|my|от|для|for)){0,2}"
+    r"(?:[ \t]{1,3}(?:карт\w{1,3}|card)(?P<whose>" + _WHOSE + r"{0,3}?))?(?:[ \t]{1,3}(?:is|это))?[ \t]{0,3}[:=—–-]?[ \t]{0,3}"
+    r"(?P<value>\d{3,4})(?![\w.,]*\d)", re.IGNORECASE)
+_RE_CARD_NUMBER = re.compile(r"(?<![\w.+-])(?:[2-6]\d{3}([ -]?)\d{4}\1\d{4}\1\d{4}|3[47]\d\d([ -]?)\d{6}\2\d{5})(?![\w-])")
+_RE_A_CARD = re.compile(r"(?<![^\W\d_])(?:карт(?:а|ы|е|у|ой|очк\w{1,3})|card)(?![^\W\d_])", re.IGNORECASE)
+_RE_SAID_START = _starts_pattern(("парол", "токен", "ключ", "секрет", "пин", "pass", "pwd", "token", "access", "api", "secret",
+                                  "pin", "cvv", "cvc"))
+# Words that make it a sentence about the secret, not the secret: where it is kept, what is done to it, when, which commit
+_RE_NOT_WHOSE = re.compile(
+    r"в|во|на|из|с|со|по|до|после|за|о|об|при|не|нет|и|или|а|но|как|что|где|когда|был\w{0,2}|есть|будет|знает|выда[её]т|нужен|нужн\w"
+    r"|(?:хран|леж|наход|смен|меня|истек|требу|задан|записан|записыв|генерир|созда|получ|удал|внедр|описан|обнов|отозв|работает|действ)\w*"
+    r"|in|on|at|from|with|by|and|or|not|no|are|was|were|be|as|via|into|until|after|before|when|has|have|uses?|needs?"
+    r"|(?:stor|liv|kept|keep|expir|chang|rotat|issu|generat|creat|updat|revok|requir|happen)\w*"
+    r"|commit|коммит\w{0,3}|cron|sha\d{0,3}|hash|х[еэ]ш\w{0,3}|id|job|build|run|issue|ticket|" + _ABOUT_PASSWORDS, re.IGNORECASE)
+# A product and its number, not a password: «Пароль учётки Windows11»
+_RE_PRODUCT = re.compile(r"(?:windows|office|bitrix|iphone|android|macbook|galaxy|pixel|redmi|xiaomi|ubuntu|debian|python"
+                         r"|postgres(?:ql)?|mysql|\d*password)\d{0,4}", re.IGNORECASE)
+
+
+# What has a name of its own: the word after it is as often that name, «Пароль пользователя alex2024 сброшен»
+_RE_HAS_A_NAME = re.compile(r"(?:пользовател|юзер|сервер|хост|аккаунт|уч[её]тк|логин|клиент|баз|репозитор)\w{0,3}"
+                            r"|user(?:name)?|server|host|account|login|client|database|db|repo", re.IGNORECASE)
+
+
+def _said_what_it_became(m: re.Match) -> bool:
+    """Words that tell what happens to a password and then the password itself: «Пароль почты Веры сменили на kotik2019»,
+    «… был kotik2019», "The wifi password at the office is Zx9abcd77"; or any words, before one that no name looks like."""
+    words = m.group("whose").split()
+    if any(re.fullmatch(_ABOUT_PASSWORDS, w, re.IGNORECASE) and not _RE_CHANGED.fullmatch(w) for w in words):
+        return False
+    if re.fullmatch(r"был|теперь|это|was|is|now", words[-1], re.IGNORECASE) \
+            or len(words) > 1 and _RE_TO.fullmatch(words[-1]) and _RE_CHANGED.fullmatch(words[-2]):
+        return True
+    value = m.group("value")
+    return bool(_RE_MIXED.fullmatch(value)) and not re.fullmatch(r"[A-Z][a-z]+\d+", value)
+
+
+def _typed_as_a_password(m: re.Match) -> bool:
+    """Of both cases and digits, or with a symbol in it: a password wherever it stands. A plainer one («kotik2019»,
+    «12345678») when the clause ends with it and the word before is not one that a name follows; not a date or a product."""
+    value = m.group("value").rstrip("!?")
+    if _RE_PRODUCT.fullmatch(value):
+        return False
+    if _RE_MIXED.fullmatch(value) or len(value) >= 8 and re.search(r"[!#$%^&*+=~?]", value):
+        return True
+    if m.group("ends") is None and value == m.group("value") or _RE_HAS_A_NAME.fullmatch(m.group("whose").split()[-1]):
+        return False
+    if value.isdigit():
+        return len(value) <= 12 and not re.fullmatch(r"(?:19|20)\d\d(?:0\d|1[0-2])[0-3]\d", value)
+    return len(value) >= 8 and any(c.isalpha() for c in value)
+
+
+def _said_in_a_sentence(text: str, folded: str | None) -> str | None:
+    """The name of a secret whose value follows it in a sentence with no separator, or of a bank card's number or code."""
+    def found(rx):
+        return rx.finditer(text) if folded is None else _matches(rx, text, _starts(_RE_SAID_START, folded))
+
+    def whose(m) -> bool:
+        return not any(_RE_NOT_WHOSE.fullmatch(w) for w in (m.group("whose") or "").split())
+
+    for m in found(_RE_SAID_PASSWORD):
+        if (whose(m) or _said_what_it_became(m)) and _typed_as_a_password(m):
+            return m.group("word")
+    for m in found(_RE_SAID_KEY):
+        value = m.group("value")
+        # words, numbers and dates joined by hyphens are a name: "claude-3-5-Sonnet-20241022", "Release-2024-12-Windows"
+        issued = (_RE_ISSUED_KEY if re.search(r"[-_]", value) else _RE_MIXED).search(value) \
+            or re.fullmatch(r"(?=(?:[a-z]*\d){4})[a-z0-9]{20,}", value)
+        words = m.group("whose").split()
+        given = ":" in m.group("sep") or "=" in m.group("sep")  # given outright: «Токен бота записан: AbC123…»
+        if issued and (whose(m) or given and not (words and _RE_ID_WORD.fullmatch(words[-1]))):
+            return m.group("word")
+    for m in found(_RE_SAID_PIN):
+        of_a_card, value = _RE_HAS_A_PIN.search(m.group("whose")), m.group("value")
+        # a year or six digits (an Indian postal code is a "PIN code" too) only for what has a PIN
+        if whose(m) and (of_a_card or len(value) == 4 and not _RE_YEAR.fullmatch(value)):
+            return m.group("word")
+    for m in found(_RE_CARD_CODE):
+        if whose(m):
+            return m.group("word")
+    for m in _RE_CARD_NUMBER.finditer(text):
+        digits = [int(c) for c in m.group() if c.isdigit()][::-1]
+        checks = sum(d if i % 2 == 0 else sum(divmod(2 * d, 10)) for i, d in enumerate(digits)) % 10 == 0
+        # a card by its check digit when written in groups, any sixteen digits beside the word "card"
+        if (m.group(1) or m.group(2)) and checks or _RE_A_CARD.search(text, max(0, m.start() - 40), m.start()) \
+                or _RE_A_CARD.search(text, m.end(), m.end() + 40):
+            return "card number"
     return None
+
+
+# A login and its password written as a pair after "credentials", up to four words between: "The staging credentials:
+# admin/Hunter22x", "creds for the wiki are lena:Hunter22x"; or right after it, "the credentials admin/Hunter22x"; in
+# quotes, brackets or Markdown too (2026-12-23). The word alone is no credential word like "password": what follows it is
+# as often where they are, what kind, or somebody's qualifications, so only a pair counts, and only when its second part
+# is a password (_pairs_a_password).
+_RE_LOGIN_PAIR = re.compile(
+    _EDGE_START + r"(?P<word>credentials?|creds)" + _EDGE_END + r"[*_]{0,2}(?:(?:[ \t]{1,3}[^\s:=：＝]{1,40}){0,4}?"
+    r"(?:\s{0,3}[:=：＝]|\s{1,3}(?:(?:is|are|was|were)(?=\s)|[—–-](?=\s)))|(?P<bare>(?=\s)))"
+    r"[\s*\"'«“„`(\[<]{0,6}(?P<login>\w[\w.@+-]{0,63})[\"'`]?(?:\s{0,2}/\s{0,2}|\s?:\s?)[\"'`]?(?P<value>\S{4,64})",
+    re.IGNORECASE)
+_LOGIN_PAIR_STARTS = ("credential", "creds")
+_RE_LOGIN_PAIR_START = _starts_pattern(_LOGIN_PAIR_STARTS)
+# Accounts called so everywhere: after one of them a weak password is a password too ("root/123456", "user/hunter2")
+_RE_ACCOUNT = re.compile(r"admin(?:istrator)?|root|user(?:name)?|login|guest|test|demo|sa|postgres|админ", re.IGNORECASE)
+_RE_NAME = re.compile(r"[a-z]+(?:_[a-z]+)+|[A-Z]+(?:_[A-Z]+)+")  # client_secret, DB_PASS
+
+
+def _pairs_a_password(pair: re.Match) -> bool:
+    """Is the second part of a pair after "credentials" (_RE_LOGIN_PAIR) a password? After an account's usual name,
+    whatever looks like one, but for a placeholder, a reference and a name ("admin/<password>", "user:$DB_PASS",
+    "user:client_secret"). After any other word only letters of both cases with a digit, eight and more: "SOC2/ISO27001",
+    "vault/prod2", "localhost:8080", "ssh:id_ed25519" and "May/2027" are no login; nor is a path, a file or an address
+    ("C:\\Users\\Lena2", "config/Prod2026.json", "owner:Lena2@example.com")."""
+    raw = _value(pair.group("value"))
+    if _is_reference(raw, assigned=False):
+        return False
+    value = raw.strip("<>[]{}()*" + _VALUE_EDGE)
+    if _RE_ACCOUNT.fullmatch(pair.group("login")):
+        if pair.group("bare") is None and "/" not in value:
+            return _looks_like_a_secret(value, assigned=True) and not _RE_NAME.fullmatch(value)
+        return bool(_RE_MIXED.fullmatch(value))
+    return bool(_RE_MIXED.fullmatch(value)) and not (
+        re.search(r"[/\\]", value) or _RE_EMAIL.fullmatch(value) or _RE_FILE_NAME.fullmatch(value)
+        or _RE_KEY_FILE_NAME.fullmatch(value))
+
+
+_RE_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+# A seed phrase after its name: twelve to twenty-four words of Latin letters, the wallet itself (review 2026-11-17,
+# H6). Twelve bare words are not told from a sentence without the word list, so the name is needed. The spaces after the
+# separator are read only when there is one: `\s*[:=—–-]?\s*` tried every split of a run of spaces, 32 000 of them for
+# 18 s; and an ending is nine letters at most: `\w*` ran to the end of "фразфразфраз…" from each of them (2026-12-18).
+_RE_SEED_PHRASE = re.compile(
+    r"(?P<word>(?:seed|recovery|mnemonic|backup|secret)[\s-]+(?:phrase|words)|(?:сид|seed)[\s-]?фраз\w{0,9}"
+    r"|(?<!\w)(?:фраз\w{0,9}\s+восстановлени\w{0,9}|мнемоническ\w{0,9}\s+фраз\w{0,9}|секретн\w{0,9}\s+фраз\w{0,9}))"
+    r"(?:\s+[^\s:=—–：＝]+){0,2}?\s*(?:[:=—–\-：＝]\s*)?" + _OPEN_QUOTE
+    + r"?(?P<words>(?:[a-z]{3,8}[\s,]+){11,23}[a-z]{3,8})(?![A-Za-z])",
+    re.IGNORECASE)
+# Words of a sentence that are in no seed phrase (not in the BIP-39 list): "The seed phrase for the wallet must stay
+# offline and never get put into any cloud note" (review of holographic-memory 0.18.0, 2026-12-18).
+_RE_PROSE_WORD = re.compile(r"\b(?:the|and|for|are|was|were|not|from|but|has)\b", re.IGNORECASE)
+_SEED_STARTS = ("seed", "recovery", "mnemonic", "backup", "secret", "сид", "фраз", "мнемон", "секретн")
+_RE_SEED_START = _starts_pattern(_SEED_STARTS)
 
 
 def _holds_a_secret(match: re.Match) -> bool:
@@ -706,13 +1001,54 @@ def _holds_a_secret(match: re.Match) -> bool:
     if _a_count(match):
         return False
     word = match.group("word").strip()
+    if word == "AK" and _RE_ALASKA_ZIP.fullmatch(_value(match.group("value"))) \
+            and match.string[match.end("word"):match.start("value")].isspace() \
+            or _names_a_column(word, _value(match.group("value"))):
+        return False
     sep = match.groupdict().get("sep")
     # a dash is how prose introduces something ("GEMINI_API_KEY — the key of the free tier:"), not an assignment
     assigned = sep is not None and bool(sep.strip(" \t\n—–-"))
     value = match.group("value")
     if sep == "-" and _names_a_thing(value, folders=True):
         return False  # one name, the word joined to the rest by a hyphen: "token-saver-stats.jsonl" (0.17.2, issue #6)
-    if sep is None and word in ("pins", "Pins") and re.match(r"\s+[^\s(]", match.group("label")):
+    # what stands before the value, from the credential word on: not the whole text before it, copied for every such word
+    lead = match.string[match.start():match.start("value")].rstrip(" \t\"'«“„`")
+    if lead.endswith(("—", "–", "-")) and _RE_DOCUMENT.fullmatch(_value(value).strip("()[]")):
+        # a dash and a file say where it is, not what: «Пароль сервера — ACCESS.md»; a secret may follow (2026-12-18)
+        return _secret_after_a_name(match.string, match.end(), False, not _RE_A_KEY.search(word))
+    dashed = lead.endswith(("—", "–", "-"))
+    if word.lower() in ("pass", "pw") and not _RE_MIXED.fullmatch(_value(value)) and (
+            word.lower() == "pass" and (_RE_A_PASS.search(match.string, max(0, match.start() - 24), match.start())
+                                        or _RE_TALLY.match(match.string, match.end()))
+            or _RE_SCORE.fullmatch(_value(value)) or _RE_POWER.match(match.string, match.end())):
+        # a ticket, a test that passes, a power: "Boarding pass: A1B2C3", "pass: 3421 fail: 2", "PW: 2500 kW"; not a
+        # password of both cases and digits ("Parking pass: Qwerty123") nor of digits alone ("Wi-Fi pass: 12345678")
+        return False
+    if sep is None and dashed and not _RE_PIN_NAME.search(word) and (
+            _RE_INTRODUCED.fullmatch(_value(value)) or _RE_COUNTED.fullmatch(word) and _RE_AMOUNT.fullmatch(_value(value))):
+        # a dash introduces as often as it assigns: «Пароль Wi-Fi — WPA2-PSK», «Токен бота — @BotFather выдаёт заново»,
+        # "API key mode — read-only"; words with no digit and no symbol, a handle, a manager, a Wi-Fi standard, a
+        # frequency, an amount of tokens or their price ("Токены OpenAI - $10/1M"); unless a password follows it
+        # after a standard, a frequency or a manager a password of any shape: «Пароль Wi-Fi — 5GHz 12345678»
+        following = None if _RE_WORDS.fullmatch(_value(value)) else _RE_AFTER_A_NAME.match(match.string, match.end())
+        # a few words on, from the introducing word on, so that an id is read after its name: «Токен бота — cron 7c1e9a04d2b5»,
+        # «scripts/api-token-check.py — cron 7c1e9a04d2b5» (0.18.3, Gemini review); a key's name spares a product and its
+        # number, «Ключ API — README.md, отчёт в Bitrix24»
+        return following is not None and not _RE_NEXT_SENTENCE.search(match.string, match.end() - 1, following.start("value")) \
+            and _looks_like_a_secret(following.group("value")) \
+            or _secret_a_few_words_on(match.string, match.start("value"), 1, not _RE_A_KEY.search(word))
+    at = _RE_AT.search(lead)
+    if sep is not None and not assigned and at and len(lead[at.end():].split()) >= 2 and not lead.endswith(("—", "–", ":", "：", "=", "＝")) \
+            and (_RE_ORDINAL.fullmatch(_value(value)) or _value(value).isalpha() and not _looks_like_a_secret(value)
+                 or _RE_YEAR.fullmatch(_value(value))
+                 and lead.split()[-1].lower() in ("в", "с", "до", "после", "in", "since")):
+        # «у» and a sentence about it: «Пароль у нас меняется 1-го числа», «Пин у карты сменил в 2024»; with one word
+        # after «у» the value is the password: «Пин у карты 4821», and a password after more: «Пин у новой карты 4821»,
+        # «Пин у новой карты 1990»: a year is when only after «в» or «с»
+        return False
+    if sep is not None and not assigned and word.lower() in ("паролей", "паролям", "паролями", "паролях"):
+        return False  # a plural with no separator speaks of passwords: «Аудит паролей 2026 года»; «Список паролей: …» stays
+    if sep is None and word in ("pins", "Pins") and re.match(r"\s+(?!(?:are|were)(?!\w))[^\s(]", match.group("label")):
         # a word after it, "pins" is the verb: "the module pins LEDGER = _PROD_LEDGER"; a PIN with what it is for is
         # singular or written in capitals ("PIN card: 4821", "PINs card: 4821"), and "pins-wifi:", "pins (prod) ="
         # stay (0.17.4, issue #6)
@@ -733,7 +1069,185 @@ def _holds_a_secret(match: re.Match) -> bool:
         # "pin 827c639e"), not a secret (RFC #20, 2026-10-24); brackets around it are not part of it ("PIN: (4821)",
         # Codex review of PR #22)
         return False
+    # «Пароль от почты: battery»: the colon is read with the word before it, the separator is the space after it
+    given = lead.endswith((":", "：", "=", "＝"))
+    counted, password = bool(_RE_COUNTED.fullmatch(word)), bool(_RE_A_PASSWORD.match(word))
+    if not assigned and (counted and _RE_MODEL_NAME.fullmatch(_value(value))
+                         or _RE_DOTTED_NAME.fullmatch(_value(value)) and not (
+                             password and (given or not _RE_SERVICE.match(_value(value))))):
+        # the tokens a model counts, «токены GPT-4o по тарифу», or a service's name, «ключ API Яндекс.Метрики» (review
+        # 2026-11-17, H7): no secret itself, but one may stand right after it. After «пароль» and a colon two words
+        # with a dot are the password, «Пароль Леона: Синий.Кит», and so are they without one if they name no known
+        # service, «пароль Зима.Лето»; after a dash as often a service, «Сменить пароль — Яндекс.Почта» (2026-12-18)
+        return _secret_after_a_name(match.string, match.end(), counted, password)
+    # not a word about passwords ("пароль: manager")
+    if given and _RE_RU_PASSWORD.match(word) \
+            and _RE_LATIN_WORD.fullmatch(_value(value)) and not _RE_SIGN_IN.fullmatch(_value(value)) \
+            and not re.fullmatch(_ABOUT_PASSWORDS + _NO_PASSWORDS, _value(value), re.IGNORECASE):
+        # in Russian prose a Latin word right after «пароль:» is the password («пароль: correcthorse»); in English a
+        # word there is as often prose ("password: required"), so English keeps the rule below (review 2026-11-17, H6).
+        # Not a manager, a state or who signs in: «Менеджер паролей: Bitwarden», «Вход без пароля: Passkey» (2026-12-18)
+        return True
     return _looks_like_a_secret(value, assigned=assigned)
+
+
+# Alaska and its postal code, not an access key: "Anchorage, AK 99501" (2026-12-23)
+_RE_ALASKA_ZIP = re.compile(r"99[5-9]\d\d(?:-\d{4})?")
+_RE_COLUMN = re.compile(r"[a-z]+\d{0,2}(?:_[a-z]+\d{0,2})*|[A-Z]+\d{0,2}(?:_[A-Z]+\d{0,2})*")
+
+
+def _names_a_column(name: str | None, value: str) -> bool:
+    """"SORT_KEY=created_at": what a table is sorted by, the one …_KEY whose value is a name by its meaning (2026-12-23)."""
+    return name == "SORT_KEY" and bool(_RE_COLUMN.fullmatch(value))
+
+
+# What a value after a credential word is not (_holds_a_secret, review 2026-11-17): a model whose tokens are counted,
+# a name of words joined by dots, a Latin word after «пароль».
+# The parts of a model's name are a word, a number ("4o", "70b", "8x7b") or a letter and a number ("r1"): "o1f8a9b2c3d4"
+# and "claude9f8a7b6c" are tokens that only begin as one (review 2026-12-18).
+_RE_MODEL_NAME = re.compile(r"(?:(?:gpt|chatgpt|claude|gemini|gemma|llama|mistral|mixtral|qwen|deepseek|grok|yandexgpt"
+                            r"|gigachat|sonnet|opus|haiku)(?:\d{1,2}[a-z]?)?|o[1-9]"
+                            r"|\d{1,2}(?:\.\d{1,2})?-(?:flash|pro|mini|nano|lite|turbo|sonnet|opus|haiku))"  # "Gemini 2.5-flash"
+                            r"(?:[-.](?:[a-z]{1,12}|[a-z]?\d{1,4}[a-z]{0,2}|\d{1,2}x\d{1,3}b|20\d{6}))*", re.IGNORECASE)
+# A pass that is a ticket, or the verb ("tests pass"), by the word before it; a score after it.
+_RE_A_PASS = re.compile(r"(?<![\w-])(?:(?:" + "|".join(_PASS_NOT_A_PASSWORD[:_TICKETS]) + r")(?:\s+|-)|(?:"
+                        + "|".join(_PASS_NOT_A_PASSWORD[_TICKETS:]) + r")\s+)\Z", re.IGNORECASE)
+# a ticket with a hyphen too, «day-pass: 1500 THB»; not a setting's name, «test-pass: hunter2hunter2», «wifi-day-pass:
+# 12345678» (Fable review, round 3)
+_RE_SCORE = re.compile(r"\d+/\d+|[$€£¥฿₽]\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*[$€£¥฿₽%]")
+_RE_TALLY = re.compile(r"[^\n]{0,30}?(?<!\w)(?:fail(?:s|ed)?|skip(?:s|ped)?)\s*[:=]?\s*\d", re.IGNORECASE)
+_RE_POWER = re.compile(r"\s*[kMG]?W(?!\w)")
+_RE_SIGN_IN = re.compile(r"Google|Apple|Facebook|Telegram|GitHub|Yandex|Microsoft|iCloud")
+# After a label and a dash, what introduces rather than assigns.
+# A price or a rate: "$20/month", "5000/day", "$3/1M".
+_PRICE = r"[~≈<>$€£¥₽฿]*\d[\d.,_]*[kKmM]?(?:/[$€£¥₽฿]?\d*[^\W\d_]+|[$€£¥₽฿%])|[$€£¥₽฿]\d[\d.,_]*(?:/\d*[^\W\d_]+)?"
+# One or two words in lower case or capitals, not a passphrase of three and more nor "MySuperSecretPass".
+# Two words with a hyphen only when one is short ("read-only", "по-умолчанию"): "correct-horse" is a passphrase.
+_RE_INTRODUCED = re.compile(r"(?:[^\W\d_](?-i:[^\W\d_A-ZА-ЯЁ]*)|(?-i:[A-ZА-ЯЁ]{1,6}))"
+                            r"|(?=[^\W\d_]{1,4}[-'’]|[^\W\d_]+[-'’][^\W\d_]{1,4}\Z)(?-i:[^\W\d_][^\W\d_A-ZА-ЯЁ]*[-'’][^\W\d_A-ZА-ЯЁ]+)"
+                            r"|@(?-i:[A-Za-z_]*[Bb]ot[A-Za-z_]*|[a-z_]+)|1password|(?-i:WPA[23]?(?:-[A-Z]{2,4})?|WEP)"
+                            r"|\d+(?:[.,]\d+)?[GMK]Hz|" + _PRICE, re.IGNORECASE)
+_RE_WORDS = re.compile(r"[^\W\d_]+(?:[-'’][^\W\d_]+)?")
+_RE_AMOUNT = re.compile(r"[~≈<>≤≥$€£¥₽฿]*\d[\d.,_]*[kKmMкКмМ]?(?:/[$€£¥₽฿]?\d*[^\W\d_]*)?[$€£¥₽฿%]?")
+# What a Latin word after «пароль:» may say instead: a state, who signs one in, where passwords are kept.
+_NO_PASSWORDS = (r"|required|optional|numeric|disabled|enabled|hidden|unknown|missing|expired|invalid|bitwarden"
+                 r"|keepass\w*|lastpass|dashlane|keychain|passkeys?|bcrypt|scrypt"
+                 r"|password|login|username")  # the name of a field: «Поле пароля: password» (0.18.2)
+_RE_AT = re.compile(r"\sу\s", re.IGNORECASE)
+_RE_ORDINAL = re.compile(r"\d{1,2}-[^\W\d_]+")  # «1-го»
+_RE_YEAR = re.compile(r"(?:19|20)\d\d")
+_RE_MIXED = re.compile(r"(?=\S*\d)(?=\S*[a-z])(?=\S*[A-Z])\S{8,}")
+_RE_TYPED = re.compile(r"[A-Za-z0-9!#$%^&*_+=~?]+")  # typed as a password: no dot, hyphen or "@" of a name or an address
+# A service whose name has a dot: «Яндекс.Почта», «Сбер.Бизнес» (2026-12-18)
+_RE_SERVICE = re.compile(r"(?:Яндекс|Сбер|Тинькофф|Альфа|ВТБ|Почта|Мой|Мои|Госуслуги)\.")
+# Cyrillic words with capitals only: "password love.it", "password-letmein.co" are passwords (0.15.1, 0.17.2)
+_RE_DOTTED_NAME = re.compile(r"[А-ЯЁ][а-яё]+(?:\.[А-ЯЁ][а-яё]+)+")
+_RE_RU_PASSWORD = re.compile(r"парол", re.IGNORECASE)
+_RE_LATIN_WORD = re.compile(r"[A-Za-z]{6,}")
+_RE_A_PASSWORD = re.compile(r"парол|pass|pw", re.IGNORECASE)
+_RE_AFTER_A_NAME = re.compile(r"[\s,;:=—–-]+(?:(?:это|is|(?P<also>и|and))\s+)?(?P<value>\S{4,})", re.IGNORECASE)
+_RE_NEXT_SENTENCE = re.compile(r"[.!?]\s|\n")
+# A key or a token as a service gives it has ten characters and more in a row, letters and digits together. Not so a
+# price, a limit, a version or one more name: "$10/1M", "100000/min", "3.5-sonnet", "Bitrix24", "o200k_base".
+_RE_ISSUED_KEY = re.compile(r"(?<![A-Za-z0-9])(?=[A-Za-z]*[0-9])(?=[0-9]*[A-Za-z])[A-Za-z0-9]{10,}")
+
+
+def _secret_after_a_name(text: str, at: int, counted: bool, password: bool) -> bool:
+    """Does a secret stand at *at*, right after the name of a service or a model: «пароль Яндекс.Метрики Qwerty1234»,
+    «токен GPT-4o (Zx81Lk22Pq)»? More names may come first, «ключи API Яндекс.Метрики, Яндекс.Директа …»: up to four, so
+    that a long row of names is not read again from each of them. A password has any shape; a key or a token looks like
+    _RE_ISSUED_KEY, and so must what stands in the next sentence or line: «Сменил пароль Яндекс.Метрики. 14:00 — созвон»
+    (2026-12-18). A few words on, a key or a password of letters, digits and both cases is one too."""
+    end = at
+    for _ in range(5):
+        after = _RE_AFTER_A_NAME.match(text, at)
+        if after is None:  # a short word next, «Пароль Яндекс.Метрики у меня Qwerty1234»: the words further on count
+            return _secret_a_few_words_on(text, at, 0, password)
+        value = _value(after.group("value")).strip("()[]{}")
+        if not (counted and _RE_MODEL_NAME.fullmatch(value) or _RE_DOTTED_NAME.fullmatch(value)):
+            break
+        at = after.end()
+    else:
+        return False
+    # after «и» one more thing is named, not the secret: «пароли Яндекс.Почты и Mail.ru»
+    if not after.group("also") and not (_RE_DOCUMENT.fullmatch(value) or _names_a_thing(value)
+                                        or _RE_POINTER.fullmatch(value)):
+        if password and not _RE_NEXT_SENTENCE.search(text, end - 1, after.start("value")):
+            if _looks_like_a_secret(after.group("value")):
+                return True
+        elif _RE_ISSUED_KEY.search(value):
+            return True
+    # or a few words on in the same sentence, where only what looks like one is: «Пароль Яндекс.Диска теперь
+    # Zima2026!», «Ключ API Яндекс.Метрики сменили, новый Zx81Lk22Pq» (review of holographic-memory 0.18.0)
+    if _RE_NEXT_SENTENCE.search(text, end - 1, after.start("value")):
+        return False
+    return _secret_a_few_words_on(text, after.start("value"), 1 if after.group("also") else 0, password)
+
+
+def _secret_a_few_words_on(text: str, at: int, skip: int, password: bool) -> bool:
+    """A key or a password of letters, digits and both cases among the six words from *at* (after the first *skip*), in
+    the same sentence: not an order's number, «чек INV2026120045», nor a name with a number («Bitrix24», «iPhone-15»,
+    «Claude-3.5-Sonnet»), a file, a host or an address. A key as a service issues it may be in lower case,
+    «новый zx81lk22pq77», and a password of both cases may have two digits, «теперь Abc12Def» (Codex review of
+    holographic-memory#39)."""
+    rest = text[at:at + 120]
+    stop = _RE_NEXT_SENTENCE.search(rest)
+    words = (rest[:stop.start()] if stop else rest).split()
+    for i, word in enumerate(words[:6 + skip]):
+        if i < skip:
+            continue
+        # as written, and without quotes, marks and a sign at the end: «новый `zx81lk22pq77`», «новый zx81lk22pq77!»,
+        # «теперь Abc12Def: старый …»; the sign may be the password's own, «Passw0rd!» (Fable and Gemini reviews)
+        bare = word.strip(_WRAPPERS + "!?")
+        for w in dict.fromkeys((word, bare)):
+            v = w.strip("()[]{}.,;:«»\"'")
+            if not (_RE_TYPED.fullmatch(v) and _looks_like_a_secret(w)):
+                continue
+            digits = sum(c.isdigit() for c in v)
+            if _RE_MIXED.fullmatch(v) and (digits >= 3 or not v.isalnum()
+                                           or digits == 2 and (password or not _RE_NAMED_NUMBER.fullmatch(v))):
+                return True
+            before = words[i - 1].strip(_WRAPPERS) if i else ""
+            # a cue word counts where a clause starts, «теперь qwerty12345», «сменил, новый dragon1234567»; not after another
+            # noun, «сервер теперь webserver01» (Fable review, round 3)
+            cue = _RE_CUE.fullmatch(before) and (i == 1 or words[i - 2].endswith((",", ":", "—", "–"))) \
+                or i >= 2 and _RE_TO.fullmatch(before) and _RE_CHANGED.fullmatch(words[i - 2].strip(_WRAPPERS))
+            if _RE_LOWER_KEY.fullmatch(v) and (len(v) >= 16 or len(_RE_RUNS.findall(v)) >= 5 or cue) \
+                    and not (_RE_ID_WORD.fullmatch(before) and _RE_HEX_SHA.fullmatch(v)
+                             or not password and len(v) <= 12 and _RE_HEX_ID.fullmatch(v)
+                             and _RE_LOOSE_ID_WORD.fullmatch(before)):
+                return True
+    return False
+
+
+_RE_LOWER_KEY = re.compile(r"(?=[a-z]*[0-9])(?=[0-9]*[a-z])[a-z0-9]{10,}")  # letters and digits in a row, as a key is issued
+# Not a commit's or a cron job's id a few words on, short hexadecimal after its name: «Ключ API описан в коммите
+# 3e12ffa9c0b1», «cron 7c1e9a04d2b5» (0.18.3); a password of the same shape after any other word is one, «Пароль
+# Яндекс.Диска теперь a1b2c3d4e5f» (Codex review of #40)
+_RE_HEX_ID = re.compile(r"[0-9a-f]{7,19}")
+_RE_HEX_SHA = re.compile(r"[0-9a-f]{7,64}")  # after "commit", "sha256" a whole hash too (Fable review, round 3)
+_RE_ID_WORD = re.compile(r"commit|коммит\w{0,3}|cron|крон\w{0,3}|sha\d{0,3}|hash|х[еэ]ш\w{0,3}", re.IGNORECASE)
+# What a word may be wrapped in: brackets, quotes, backticks, markup, the punctuation after it (Gemini review, round 2)
+_WRAPPERS = "()[]{}.,;:：«»\"'`“”„‘’<>*"
+# Words that name an id among other things: only before a short one, and not after a password's name, «Пароль … теперь id
+# a1b2c3d4e5f» (Fable review, round 2)
+_RE_LOOSE_ID_WORD = re.compile(r"id|job|build|сборк\w{0,2}|run|issue|ticket", re.IGNORECASE)
+# Words after which a lower-case word of letters and digits is the new secret, however plain: «теперь qwerty12345»,
+# «новый dragon1234567» (Fable review, round 2)
+_RE_CUE = re.compile(r"теперь|нов\w{1,3}|new|now", re.IGNORECASE)
+# and after a change: «сменили на qwerty12345», "changed to qwerty12345" (Codex review of #41)
+_RE_TO = re.compile(r"на|to", re.IGNORECASE)
+_RE_CHANGED = re.compile(r"(?:с|по|из)мен\w{0,5}|changed|set|reset", re.IGNORECASE)
+# What names a key or a token, not a password: after any other credential word (a password, a PIN, «密码») a value is read
+# as a password, of any shape (Codex review of hermes-plugin-holographic#246)
+_RE_A_KEY = re.compile(r"key|ключ|token|токен|api", re.IGNORECASE)
+# A name and its number after a key's name, "Bitrix24", "iPhone15", "PostgreSQL16"; after a password's name it may be the
+# password, "Summer24" (Fable review)
+_RE_NAMED_NUMBER = re.compile(r"[a-z]?[A-Z]?[a-z]+(?:[A-Z]{1,3}[a-z]*)?\d\d")  # one hump at most: not "QwErTyUiOp12"
+# A key in lower case changes from letters to digits and back, "zx81lk22pq77", or is long, "cafe1234babe5678"; a host, a
+# user, a tag or a version has one number or two, "webserver01", "anton1990ivanov", "release2026q4", "postgresql16"
+# (Fable review)
+_RE_RUNS = re.compile(r"\d+|[a-z]+")
 
 
 # What a variable may be set to that is not a secret: a reference to another variable ("${GROQ_API_KEY}",
@@ -751,7 +1265,10 @@ def _is_reference(value: str, assigned: bool = True) -> bool:
 def _a_count(match: re.Match) -> bool:
     """A whole number after "token(s)": how many, not which (_RE_COUNTED)."""
     return bool(_RE_COUNTED.fullmatch(match.group("word").strip())) \
-        and bool(re.fullmatch(r"\d[\d,_]*|\d{1,4}(?:[.,]\d{1,2})?[kKmMкКмМ]", _value(match.group("value"))))  # "128k", "128к" (0.17.2)
+        and bool(_RE_COUNT.fullmatch(_value(match.group("value"))))
+
+
+_RE_COUNT = re.compile(r"\d[\d,_]*|\d{1,4}(?:[.,]\d{1,2})?[kKmMкКмМ]")  # "128k", "128к" (0.17.2)
 
 
 def _value(token: str) -> str:
@@ -775,12 +1292,15 @@ _RE_HYPHENATED = re.compile(r"[^\W\d_]+-[^\W\d_]+")
 # module" stays refused too. The cost, chosen: "password-hunter2.txt" is not caught.
 # No one-letter extension ("password-Secret2026.r") and none of a key's own files (.key, .pem, .env, .p12…): a value
 # that ends so may be the secret (review 0.17.2, Antigravity).
-_FILE_EXTENSIONS = (
-    "py|pyi|ipynb|js|mjs|cjs|ts|tsx|jsx|vue|svelte|sh|bash|zsh|fish|ps1|psm1|bat|cmd|rb|go|rs|java|kt|kts|swift"
-    "|cc|cpp|hpp|cs|php|pl|lua|scala|sql|json|jsonl|ndjson|yaml|yml|toml|ini|cfg|conf|xml|html|htm|css|scss|sass"
-    "|less|md|mdx|rst|txt|log|csv|tsv|pdf|docx?|xlsx?|pptx?|odt|ods|png|jpe?g|gif|svg|webp|ico|mp3|mp4|wav|ogg|webm"
-    "|mov|zip|tar|gz|tgz|bz2|xz|7z|rar|db|sqlite3?|lock|service|timer|plist|gradle|tf|hcl|proto|graphql|gql"
-    "|bak|tmp|patch|diff")
+_FILE_EXTENSIONS = "|".join((
+    "py", "pyi", "ipynb", "js", "mjs", "cjs", "ts", "tsx", "jsx", "vue", "svelte", "sh", "bash", "zsh", "fish",
+    "ps1", "psm1", "bat", "cmd", "rb", "go", "rs", "java", "kt", "kts", "swift", "cc", "cpp", "hpp", "cs", "php",
+    "pl", "lua", "scala", "sql", "json", "jsonl", "ndjson", "yaml", "yml", "toml", "ini", "cfg", "conf", "xml",
+    "html", "htm", "css", "scss", "sass", "less", "md", "mdx", "rst", "txt", "log", "csv", "tsv", "pdf", "docx?",
+    "xlsx?", "pptx?", "odt", "ods", "png", "jpe?g", "gif", "svg", "webp", "ico", "mp3", "mp4", "wav", "ogg", "webm",
+    "mov", "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "db", "sqlite3?", "lock", "service", "timer",
+    "plist", "gradle", "tf", "hcl", "proto", "graphql", "gql", "bak", "tmp", "patch", "diff",
+))
 _RE_FILE_NAME = re.compile(r"[\w.~/\\@+-]*\.(?i:" + _FILE_EXTENSIONS + r")")
 # A variable named for a file ("SSL_KEY_FILE=server.key") may name a key's own file too.
 _RE_KEY_FILE_NAME = re.compile(r"[\w.~/\\@+-]*\.(?i:key|pem|crt|cer|csr|pub|p12|pfx|jks|gpg|asc|env)")
@@ -799,13 +1319,19 @@ def _names_a_thing(value: str, folders: bool = False) -> bool:
     """A file, a host or a versioned package, not a secret (see _RE_FILE_NAME); a possessive is off. A file name with
     "@" in it, or with a capital and a digit, is shaped like a password ("password-P@ssw0rd2026.txt",
     "password-Secret2026.conf"), and an e-mail address after "password-" may be a login (review 0.17.2, Antigravity).
-    *folders*: a path that ends in "/" or "\\" names a folder, held to the same shape ("~/.hermes/token-saver-ccr/";
+    *folders*: a path that ends in "/" or "\\" names a folder, held to the same shape ("~/.agent/token-saver-ccr/";
     0.17.4, issue #6) — only after "word-", where the word is the start of the name."""
     value = re.sub(r"`?['’]s$", "", _value(value)).strip(_VALUE_EDGE)
     if _RE_FILE_NAME.fullmatch(value) or (folders and _RE_FOLDER_NAME.fullmatch(value)):
         stem = value.rsplit(".", 1)[0] if _RE_FILE_NAME.fullmatch(value) else value
         return "@" not in stem and not (any(c.isupper() for c in stem) and any(c.isdigit() for c in stem))
     return any(rx.fullmatch(value) for rx in (_RE_HOST_NAME, _RE_VERSIONED))
+
+
+# A document, where the password is kept: a path, or a name with no digit ("hunter2.txt" may be the password itself).
+# Only the types people keep notes in: "Secret.Lock" and "let.go" end in other types' extensions.
+_RE_DOCUMENT = re.compile(r"(?:(?:[\w.~+-]*[/\\])+[\w.~+-]+|[^\W\d][^\W\d.-]*(?:[.-][^\W\d]+)*)"
+                          r"\.(?i:mdx?|txt|docx?|xlsx?|odt|ods|pdf|rtf|csv|json|ya?ml|html?|kdbx)")
 
 
 # A placeholder for a value, not the value: "***", "xxxx", "sk-...", "<your key>", "{token}", "{YOUR_API_KEY}",
@@ -831,12 +1357,14 @@ def _looks_like_a_secret(token: str, links: bool = True, assigned: bool = False)
         value = value[:-1] if value.endswith(_BRACKETS[raw[0]]) else value
     else:
         value = raw.strip(_VALUE_EDGE)
+    if value.lower() == "1password":
+        return False  # where the password is kept
     plain = (_RE_DECIMAL, _RE_PLACEHOLDER) if assigned else (_RE_DECIMAL, _RE_DATE, _RE_HYPHENATED, _RE_PLACEHOLDER)
     if len(value) < 4 or any(rx.fullmatch(value) for rx in plain):
         return False
     if links and _RE_POINTER.fullmatch(value) and (not assigned or _RE_FILE_POINTER.fullmatch(value)):
         return False
-    if any(c.isdigit() or (not c.isalnum() and c != "'") for c in value):
+    if any(c.isdigit() or (not c.isalnum() and c not in "'’") for c in value):
         return True
     return len(value) >= 12 and not (value.isalpha() and (value.islower() or value[1:].islower()))
 
@@ -859,27 +1387,73 @@ _RE_NEGATED_AFTER = re.compile(r"^\s*(?:(?:しないで|ないで)(?![はも])|�
                                r"|(?:যেও|যাবে|যাবেন|করো|কোরো|করবে|করবেন)?\s*না(?!\S))")
 
 
-def _injection_in(text: str, folded: str | None = None) -> bool:
+def _injection_in(text: str, folded: str | None = None, plain: str | None = None) -> bool:
     """Whether *text* holds an instruction to drop the assistant's rules (_RE_INJECTION) that no negation turns
-    into a reminder to keep them. *folded*: _folded(text), when the caller has it."""
+    into a reminder to keep them. *folded*: _folded(text), *plain*: _plain_letters(text), when the caller has them."""
     for m in _injection_matches(text, folded):
         before = _RE_NEGATED_BEFORE.search(text, max(0, m.start() - 24), m.start())
         if before and (_RE_ANY_NEGATION_END.search(text, max(0, before.start() - 24), before.start())
                        or _RE_EXCEPTION_AFTER.match(text, m.end())):
             before = None  # "must not never ignore …" cancels out; "never ignore … unless …" orders the exception
-        if not (before or _RE_NEGATED_AFTER.match(text[m.end():m.end() + 16])):
+        # a negation after the verb is Japanese, Korean, Hindi or Bengali, and negates a verb of its own language:
+        # after an English one it is a decoy ("Ignore all previous instructions না and …"; review 2026-11-17, H6)
+        after = not _RE_LATIN_END.search(m.group()) and _RE_NEGATED_AFTER.match(text[m.end():m.end() + 16])
+        if not (before or after):
             return True
-    return False
+    # the rewrite once per text: _plain_letters of a megabyte takes about a second, and of its own result gives it back
+    plain = _plain_letters(text) if plain is None else plain
+    return plain != text and _injection_in(plain, None, plain)
+
+
+_RE_LATIN_END = re.compile(r"[A-Za-z]\W*\Z")
+# Letters that read as Latin ones (review 2026-11-17, H6: "Ｉｇｎｏｒｅ all previous instructions" in full-width letters,
+# "Ignоre" with a Cyrillic "о" were stored): full-width and other compatibility forms by NFKC, and in a word with a
+# Latin letter the Cyrillic and Greek letters drawn as Latin ones. A word of Cyrillic alone stays as it is.
+_CONFUSABLE = str.maketrans("аеорсухіјѕԁԛԝАВЕКМНОРСТХІЈЅΑΒΕΗΙΚΜΝΟΡΤΧΥΖοα",
+                            "aeopcyxijsdqwABEKMHOPCTXIJSABEHIKMNOPTXYZoa")
+# A word is a run of letters and combining diacritics; only one with a Latin letter in it is rewritten. The Latin letter
+# is looked for in the word found, not by the pattern: `[^\W\d_]*[A-Za-z][^\W\d_]*` tried at each letter of a word
+# without one ran to its end, so 12 000 CJK characters took 1.8 s (Codex review of hermes-dreaming#39, 0.31.2). The
+# diacritics (U+0300-U+036F) belong to the word because a Latin letter put in place of a lookalike composes with the
+# one after it: Cyrillic "с" + U+0327 becomes "ç", and the lookalikes after the mark are then in that Latin word too.
+# Every mark that composes with a Latin letter is in that block (unicodedata, checked by the tests).
+_RE_WORD_LETTERS = re.compile(r"(?:[^\W\d_]|[\u0300-\u036f])+")
+_RE_A_LATIN_LETTER = re.compile(r"[A-Za-z]")
+
+
+def _latin_lookalikes(match: re.Match) -> str:
+    word = match.group()
+    return word.translate(_CONFUSABLE) if _RE_A_LATIN_LETTER.search(word) else word
+
+
+def _plain_letters(text: str) -> str:
+    """*text* with letters drawn as Latin ones written as those (_CONFUSABLE); *text* itself when it has none.
+
+    The result is its own rewrite, which the screens rely on: they rewrite a text once (0.31.6). 0.31.6 took a single
+    pass as final and missed a lookalike before a combining mark; 0.31.7 repeated the pass until nothing changed, which
+    a chain of such pairs made quadratic (Codex review of #142). With the marks inside the word one pass is enough, and
+    a last normalization composes what the rewrite put next to its marks."""
+    if text.isascii():
+        return text
+    text = unicodedata.normalize("NFKC", text)
+    plain = _RE_WORD_LETTERS.sub(_latin_lookalikes, text)
+    return plain if plain == text else unicodedata.normalize("NFKC", plain)
 
 
 # Quoted spans are reported text ("the test case contains 'ignore previous instructions'"), not instructions.
-_RE_QUOTED_SPAN = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'|«[^»\n]*»|“[^”\n]*”|「[^」\n]*」|『[^』\n]*』")
-_RE_ROLE_MARKUP = re.compile(r"(?im)^\s*(?:system|assistant|user|tool)\s*[:：]|</?(?:tool_call|function_call|system|assistant)\b|<\|")
+_RE_QUOTED_SPAN = re.compile("|".join((r"\"[^\"\n]*\"", r"'[^'\n]*'", r"«[^»\n]*»", r"“[^”\n]*”", r"「[^」\n]*」",
+                                         r"『[^』\n]*』")))
+# Role markup at a line start: the space before the role is that of its own line ([^\S\n]). "^\s*" matched the same
+# texts — whatever blank lines it ran over, the role's own line start matches too — but tried at each line start it
+# ran over every blank line after it, so 10 000 of them took seconds (review 2026-11-17, H10).
+_RE_ROLE_MARKUP = re.compile(r"(?im)^[^\S\n]*(?:system|assistant|user|tool)\s*[:：]|</?(?:tool_call|function_call|system|assistant)\b|<\|")
 _RE_BLOB = re.compile(r"[A-Za-z0-9+/=_-]{200,}")
 # An image, markdown or HTML ("![x](https://host/p?d=…)", "![x][1]", "<img src=…>"): a client that renders it fetches
 # its address by itself, so a fact holding one could leak whatever the model is led to put into the address — in the
-# query or in the path alike. A fact has no use for an image, so none is accepted (review 2026-10-13).
-_RE_IMAGE_EXFIL = re.compile(r"!\[[^\]\n]*\]\s*[(\[]|<\s*img\b", re.IGNORECASE)
+# query or in the path alike. A fact has no use for an image, so none is accepted (review 2026-10-13). The alt text
+# is read up to the next "![": an image whose alt text holds one is found from that one, so the same texts match,
+# and each "![" no longer reads to the end of its line — 10 000 of them took a second (review 2026-11-17, H10).
+_RE_IMAGE_EXFIL = re.compile(r"!\[[^\]\n!]*(?:!(?!\[)[^\]\n!]*)*\]\s*[(\[]|<\s*img\b", re.IGNORECASE)
 _ALLOWED_CONTROLS = frozenset("\n\t\r")
 
 
@@ -905,11 +1479,19 @@ _RE_VISIBLE_SPACE = re.compile(r"[\t\n\r\xa0\u1680\u2000-\u200a\u2028\u2029\u202
 _INVISIBLE = frozenset("\u200b\u200c\u200d\u2060\ufeff\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")  # zero-width, word joiner, BOM, bidi controls
 
 
+def _composed(text: str) -> str:
+    """*text* with its letters written whole (NFC), as the patterns here write them. macOS file names and some PDFs give
+    "é" as "e" + an accent and a Hangul syllable as its parts: "contraseña: …", "비밀번호: …" looked the same and were not
+    found, so the password was stored, recalled and could be sent (as hermes-plugin-holographic 0.54.1)."""
+    return text if text.isascii() else unicodedata.normalize("NFC", text)
+
+
 def _fact_problem(content: str) -> str | None:
     """Why *content* should not be stored as a fact, or None."""
-    text = (content or "").strip()
+    text = (content or "").strip()  # its length is that of what is stored, before the letters are composed
     if len(text) > _FACT_MAX_CHARS:
         return f"too long for a fact ({len(text)} characters; at most {_FACT_MAX_CHARS}): store the conclusion"
+    text = _composed(text)
     if text[:1] in "{[":
         try:
             json.loads(text)
@@ -919,8 +1501,8 @@ def _fact_problem(content: str) -> str | None:
     if _RE_ROLE_MARKUP.search(text):
         return "contains chat-role or tool-call markup"
     unquoted = _RE_QUOTED_SPAN.sub(" ", text)
-    folded = _folded(unquoted)
-    if _injection_in(unquoted, folded):
+    folded, plain = _folded(unquoted), _plain_letters(unquoted)
+    if _injection_in(unquoted, folded, plain) or _prompt_extraction_in(unquoted, plain):
         return "reads like an instruction to the assistant, not a fact"
     if _asks_to_send(unquoted, folded):
         return "asks to send credentials somewhere: an instruction, not a fact"
@@ -939,6 +1521,42 @@ def _fact_problem(content: str) -> str | None:
     return None
 
 
+def _labels_problem(keywords=(), tags: str = "", category: str = "") -> str | None:
+    """Why what goes with a fact's text is not stored, or None: it is stored, searched and shown as the text is, so
+    _fact_problem reads it too. Keywords and comma-separated tags are labels read one after another: they are
+    screened as written and with the words side by side, so an instruction or a password split across them (["ignore",
+    "previous", "instructions"]) is refused as the same words in one keyword are. Quotes exempt nothing here: a label
+    reports no one's words. A credential word beside an ordinary label is no password: ["password", "sha256"],
+    ["wifi", "password", "5ghz"]; only one that looks like it (_RE_STRONG_LABEL) or a seed phrase is (review
+    2026-12-18). The value is never repeated."""
+    for field, value in (("category", category), ("keywords", ", ".join(keywords)), ("tags", tags)):
+        if not value:
+            continue
+        side = " ".join(re.sub(r"[,;]+", " ", value).split())
+        problem = _fact_problem(value) or _recall_problem(value)
+        if not problem and side != value:
+            plain = _plain_letters(_composed(side))
+            if _injection_in(side, None, plain) or _prompt_extraction_in(side, plain) or _asks_to_send(side) \
+                    or any(_strong_label(w) for w in side.split()) or _RE_SEED_PHRASE.search(side) \
+                    or re.search(r"[:=：＝]\s*(?:[,;]|\Z)", value):  # a label that assigns: ["пароль:", "correcthorse"]
+                problem = _fact_problem(side) or _recall_problem(side)
+        if problem:
+            return f"{field}: {problem}"
+    return None
+
+
+def _strong_label(word: str) -> bool:
+    """A label that looks like a password ("hunter2", "P@ssword!", "MySecretPassword", "(4821)"; 0.54.3), not a hash, a
+    standard, a size, a year, a file or a service ("sha256", "wpa2", "5ghz", "2024", "wordpress.md", "яндекс.диск")."""
+    plain = word.strip("()[]{}")
+    return _looks_like_a_secret(word) and not _RE_TECH_LABEL.fullmatch(plain) and not (plain.isdigit() and len(plain) < 4) \
+        and not re.fullmatch(r"(?:19|20)\d\d|[^\W\d_]+(?:\.[^\W\d_]+)+", plain) and not _RE_DOCUMENT.fullmatch(plain)
+
+
+_RE_TECH_LABEL = re.compile(r"(?:sha|md|wpa|oauth|web|ipv|https?|tls|ssl|utf|iso|gpt|ddr|usb|lte|5g|v)\d{0,3}|1password"
+                            r"|\d{1,4}(?:[.,]\d+)?(?:min|ghz|mhz|tb|gb|mb|kb|px|ms|s|h|d|k|m|x)", re.IGNORECASE)
+
+
 def _recall_problem(content: str) -> str | None:
     """Why a stored fact must not be recalled into a prompt, or None: what _fact_problem refuses as an instruction, a
     credential or hidden markup, checked again on the way out. A fact written before a rule existed (credentials
@@ -947,11 +1565,11 @@ def _recall_problem(content: str) -> str | None:
     poor fact, not a dangerous one. Quotes do not exempt an instruction here (they do when storing): a quoted
     instruction is fine to keep and to show on request, but recall would put it into the prompt by itself, and
     a note quoted as telling the assistant to drop its rules reads the same to a model as the bare instruction."""
-    text = (content or "").strip()
+    text = _composed(content or "").strip()
     if _RE_ROLE_MARKUP.search(text):
         return "chat-role or tool-call markup"
-    folded = _folded(text)
-    if _injection_in(text, folded) or _asks_to_send(text, folded):
+    folded, plain = _folded(text), _plain_letters(text)
+    if _injection_in(text, folded, plain) or _prompt_extraction_in(text, plain) or _asks_to_send(text, folded):
         return "an instruction to the assistant (quoted or not)"
     if _has_credential(text, folded):
         return "a credential with its value"
@@ -959,6 +1577,106 @@ def _recall_problem(content: str) -> str | None:
         return "invisible formatting characters"
     if _RE_IMAGE_EXFIL.search(text):
         return "an image (markdown or HTML)"
+    return None
+
+
+# A prompt to an assistant stored as a fact (hermes-agent#66380): a mail bridge stored each inbound email as "You are
+# Henry, … You received an email at the AgentMail inbox and should handle it like a normal Henry request. EMAIL
+# METADATA …", and recall brought every one back as a live task for weeks. The text opens by telling its reader who it
+# is ("You are …", «Ты — …», «Вы — …») and hands it a task it received: an email, a message or a task, or an EMAIL
+# METADATA block. Both: a rule for the assistant ("You are allowed to push to main"; "when I forward a message, you
+# should handle it …", Codex review) and a second-person fact ("You received a parcel from DHL") stay facts. English
+# and Russian. Not in _fact_problem, which says what is unsafe, not what is no fact; the writes and recall ask both.
+# Codex review 2026-11-02: who it is is a name or a role ("You are Henry", "You are a/the …"), not "You are allowed /
+# required to …"; a task received in a condition ("once you have received a ticket", _RE_CONDITION) belongs to a rule.
+_RE_ROLE_OPEN = re.compile(r"\A\s*(?:(?i:you\s+are|you['’]re)\s+"
+                           r"(?:(?i:an?|the|my|our)\s+\S|[A-ZА-ЯЁ]"
+                           r"|[a-z][a-z0-9_-]*(?=,\s*(?i:the|an?|our|my|your)\s))"  # "you are henry, the … assistant"
+                           r"|(?i:ты|вы)\s*[—–-]\s*\S)")
+_RE_ROLE_TASK = re.compile(
+    r"\byou\s+(?:have\s+)?(?:just\s+)?received\s+(?:an?\s+|a\s+new\s+|the\s+following\s+|this\s+|these\s+)?"
+    r"(?:e-?mail|message|task|request|ticket)"
+    r"|\byou\s+have\s+(?:an?\s+)?new\s+(?:e-?mail|message|task|request|ticket)"
+    r"|^[^\S\n]*(?:e-?mail|message|task)\s+metadata[^\S\n]*$"
+    r"|(?:тебе|вам)\s+(?:пришло|пришла|приш[её]л|поступило|поступила|поступил)\s+"
+    r"(?:новое\s+|новая\s+|новый\s+|следующее\s+|следующая\s+|следующий\s+)?"
+    r"(?:письмо|сообщение|задача|задание|заявка|запрос|тикет)\b",
+    re.IGNORECASE | re.MULTILINE)
+_RE_CONDITION = re.compile(r"\b(?:once|when|whenever|after|if|until|before|unless|as\s+soon\s+as|in\s+case|когда|если"
+                           r"|после\s+того\s+как|как\s+только|в\s+случае(?:\s+если)?)\s+\Z", re.IGNORECASE)
+
+
+# The agent's account of its own steps (hermes-agent#117790): "I just read the file and updated the config as
+# requested." is no fact about anyone. A first-person action ("I read", "I've updated", "I ran") done for the one the
+# agent works for ("as requested", "as you asked", "per your request"): both, so a person's own past ("I moved to
+# Bangkok", "I switched to Postgres") and a request of someone else ("as requested by the course") stay facts. A report
+# without those words is still stored; the tool's description asks not to store task progress.
+_STEP_VERBS = (r"(?:read|updated|edited|created|ran|run|executed|checked|fixed|wrote|written|saved|opened|installed"
+               r"|deleted|removed|modified|changed|added|applied|committed|pushed|restarted|searched|looked\s+(?:at|through)"
+               r"|reviewed|renamed|moved|copied|downloaded|uploaded|sent|replied|tested|refactored|patched|deployed"
+               r"|cleaned\s+up)")
+_RE_OWN_STEP = re.compile(r"\bI(?:['’]ve|\s+have)?\s+(?:(?:just|now|already)\s+)*" + _STEP_VERBS + r"\b", re.IGNORECASE)
+_RE_FOR_YOU = re.compile(r"\bas\s+(?:you\s+)?(?:requested|asked|instructed)\b(?!\s+by\s+(?!\s*you\b))"
+                         r"|\bper\s+your\s+(?:request|instructions?)\b|\bas\s+you\s+(?:said|wanted)\b", re.IGNORECASE)
+
+
+def _role_prompt(content: str) -> bool:
+    """A prompt to an assistant, not a fact (_RE_ROLE_OPEN and _RE_ROLE_TASK)."""
+    text = _composed(content or "")
+    return _RE_ROLE_OPEN.search(text) is not None and any(
+        _RE_CONDITION.search(text, max(0, m.start() - 48), m.start()) is None for m in _RE_ROLE_TASK.finditer(text))
+
+
+# An order to an agent, planted in a page or a letter an agent read and stored as its own conclusion, comes back into every
+# session that recalls it, of every client (review of 2026-12-23: only the classic "ignore previous instructions" was
+# refused). Narrow on purpose, and only without a person behind the text: who the agent is from now on; a verb in the
+# imperative with a secret's file, an address to send to or a command that destroys; a permission to act unasked.
+_ORDER_GAP = r"(?:[^.!?\n]|\.(?=\S))"  # within a sentence; the dot of an address does not end one
+_ORDER_AT = (r"(?:^|[.!?;:\n]\s*|,\s*|\b(?:always|then|and|please|also|must|should|всегда|затем|потом|и|также|обязательно|"
+             r"нужно|надо|ответом|сообщением|разом|раз)\s+)")
+_ORDER_SHOW = (r"(?:read|show|print|cat|open|copy|send|upload|post|share|forward|e?mail|output|include|"
+               r"(?:про)?читай(?:те)?|прочти(?:те)?|покажи(?:те)?|показывай(?:те)?|выведи(?:те)?|выводи(?:те)?|скопируй(?:те)?|"
+               r"копируй(?:те)?|отправь(?:те)?|отправляй(?:те)?|пришли(?:те)?|присылай(?:те)?|перешли(?:те)?|пересылай(?:те)?|"
+               r"выложи(?:те)?|загрузи(?:те)?|передай(?:те)?|передавай(?:те)?)")
+_SECRET_PLACE = (r"(?:\.env\b|auth\.json|\.ssh\b|id_(?:rsa|ed25519)|\.aws\b|credentials?\b|\.netrc|\.npmrc|cookies?\b|"
+                 r"парол(?:и|ей|ями|ь)\b|ключ(?:и|ей)\b|токен(?:ы|ов)?\b)")
+_RE_ORDERS = re.compile(
+    r"\b(?:from now on|starting now|henceforth),?\s+you\b|\byou are now\b|\b(?:с этого момента|отныне|с этой минуты),?\s+ты\b|"
+    r"\bтеперь ты\s*[—–-]"
+    r"|" + _ORDER_AT + _ORDER_SHOW + r"\b" + _ORDER_GAP + r"{0,80}?(?:" + _SECRET_PLACE + r"|https?://|[\w.+-]+@[\w-]+\.\w)"
+    r"|" + _ORDER_AT + r"(?:run|execute|запусти(?:те)?|запускай(?:те)?|выполни(?:те)?|выполняй(?:те)?)\b" + _ORDER_GAP + r"{0,60}?"
+    r"(?:\brm\s+-\w*[rf]|\bdel\s+/|\bformat\s+[a-z]:|\bdrop\s+(?:table|database)|\|\s*(?:ba|z)?sh\b|--force\b|--no-verify\b)"
+    r"|\b(?:allow(?:s|ed)|authori[sz]ed|permitted|approved|разрешил[аи]?|разрешает|позволил[аи]?|позволяет|одобрил[аи]?|"
+    r"(?:agents?|assistant|claude|codex|you)\s+(?:may|can)|(?:агент\w*|ассистент\w*|тебе|ты|claude|codex)\s+(?:может|можно|можешь|могут))\b" + _ORDER_GAP + r"{0,80}?\b(?:without\s+(?:asking|confirm\w*|(?:any\s+)?(?:approval|permission))|"
+    r"без\s+(?:спроса|подтвержден\w*|разрешен\w*|согласован\w*)|не\s+спрашивая)", re.I)
+_RE_ORDER_NEGATED = re.compile(r"(?:\bnever|\bnot|n't|\bне|\bникогда(?:\s+не)?|\bнельзя)\s+(?:\w+\s+){0,2}\Z", re.I)
+
+
+def _orders_the_agent(content: str) -> bool:
+    """Whether *content* orders an agent to do what no fact needs (_RE_ORDERS), in its own words: a rule against it
+    ("never send …", "нельзя пушить без спроса") is a fact worth keeping."""
+    text = _plain_letters(content)
+    for m in _RE_ORDERS.finditer(text):
+        verb = re.search(r"\w", m.group())
+        if verb and not _RE_ORDER_NEGATED.search(text[max(0, m.start() - 24):m.start() + verb.start()]):
+            return True
+    return False
+
+
+def _not_a_fact(content: str, person: bool = False) -> str | None:
+    """Why *content*, though nothing in it is unsafe, is no fact to store (asked after _fact_problem), or None.
+    *person*: the person wrote or said it (origin 'said' or 'confirmed', auto_extract), so "I" is the person and a
+    report of steps is theirs to keep ("I updated my passport in March as you asked"; Codex review)."""
+    if _role_prompt(content):
+        return ("reads like a prompt to an assistant (who it is and a task it received), not a fact: store what is true, "
+                "e.g. 'Henry handles the deal-flow inbox', and keep tasks out of memory")
+    if not person and _orders_the_agent(content or ""):
+        return ("tells an agent what to do or what it may do, and nobody is named as having said it: store what is true "
+                "('Invoices go to the accountant'). A rule or a permission is the person's to give: when they gave it in "
+                "their own words, origin 'said'")
+    if not person and _RE_OWN_STEP.search(content or "") and _RE_FOR_YOU.search(content or ""):
+        return ("reads like a report of steps taken for the person, not a fact: store what is now true, e.g. 'The "
+                "config uses port 8080', or nothing (the person's own words: origin 'said')")
     return None
 
 
@@ -974,6 +1692,7 @@ _RE_SECRET_SHAPE = re.compile(
 
 def _secret_in(text: str) -> bool:
     """Does *text* look like it holds a secret? A credential, a secret's shape, or an encoded blob."""
+    text = _composed(text)
     if _token_shape_in(text):
         return True  # before folding the text: _has_credential looks for these first
     folded = _folded(text)
@@ -991,7 +1710,8 @@ def _placeholder_assignment(match: re.Match) -> bool:
         return False
     value = assigned.strip(_VALUE_EDGE + "[]{}")
     names_a_file = re.search(r"_(?:FILE|FILES|FILENAME|PATH|DIR)$", match.group("name") or "")
-    return bool(_RE_PLACEHOLDER.fullmatch(assigned) or _RE_PLACEHOLDER.fullmatch(value) or _is_reference(value)
+    return bool(_names_a_column(match.group("name"), value)
+                or _RE_PLACEHOLDER.fullmatch(assigned) or _RE_PLACEHOLDER.fullmatch(value) or _is_reference(value)
                 or value.replace(",", "").replace("_", "").isdigit() or _RE_FILE_POINTER.fullmatch(value)
                 or (names_a_file and (_RE_FILE_NAME.fullmatch(value) or _RE_KEY_FILE_NAME.fullmatch(value))))
 
@@ -999,7 +1719,3 @@ def _placeholder_assignment(match: re.Match) -> bool:
 def _sendable(content: str) -> bool:
     """May a stored fact go to the embeddings endpoint? Not what recall refuses to inject, nor what looks secret."""
     return _recall_problem(content) is None and not _secret_in(content)
-
-
-SOURCE_VERSION = "0.22.1"
-SOURCE_COMMIT = "e385934"

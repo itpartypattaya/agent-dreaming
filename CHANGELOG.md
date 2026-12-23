@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The filter of secrets is the one of holographic-memory again (the copy here had stayed at an old version): a password
+  said in an ordinary sentence («Пароль почты Веры kotik2019»), a card number or code, Hugging Face and npm tokens, a pair
+  after "credentials" are now left out of what the night reads and of what an answer may record.
+- `dreamem install codex --uninstall` keeps the header of a `SessionStart` group that also holds a hook of yours. The
+  hook was kept, but as a single table instead of a list of groups.
+
 ## 0.12.0 — 2026-12-23
 
 What the full review of 2026-12-23 found next. The skill's text changed: after the update run `dreamem install codex`, and

@@ -5,6 +5,8 @@ import json
 import tomllib
 from pathlib import Path
 
+import pytest
+
 from dreamem import install
 
 USER = 'model = "gpt-6.1-sol"\n\n[features]\nmemories = true\n'
@@ -298,3 +300,24 @@ def test_a_trust_reminder_when_our_hooks_move(tmp_path, monkeypatch):
     install.install_codex(h, remove=False, dry_run=False, out=moved)
     assert "backup" in moved.getvalue() and "/hooks" in moved.getvalue()
     assert 'command = "other"' in cfg.read_text(encoding="utf-8")  # theirs kept, after our block
+
+
+@pytest.mark.parametrize("group", [0, 1])
+@pytest.mark.parametrize("place", ["before ours", "after ours"])
+def test_a_hook_of_theirs_in_our_group_is_kept_with_its_group(group, place):
+    """Codex runs every hook of a group: the person may add theirs under a header we wrote."""
+    header, theirs = "[[hooks.SessionStart]]\n", '[[hooks.SessionStart.hooks]]\ntype = "command"\ncommand = "echo custom"\n\n'
+    before, first, second = install.codex_text('model = "gpt-6"\n').split(header)
+    groups = [first, second]
+    ours, mark, rest = groups[group].partition(install.MARK_END)
+    groups[group] = (theirs + ours if place == "before ours" else ours + theirs) + mark + rest
+    grown = header.join([before, *groups])
+
+    def groups_of(text):
+        return [[h["command"] for h in g["hooks"]] for g in tomllib.loads(text)["hooks"]["SessionStart"]]
+
+    removed = install.codex_text(grown, remove=True)
+    assert groups_of(removed) == [["echo custom"]] and "dreamem" not in removed
+    updated = install.codex_text(grown)
+    assert ["echo custom"] in groups_of(updated)  # a group of its own, not a part of one of ours
+    assert len(groups_of(updated)) == 3 and install.codex_text(updated) == updated
