@@ -62,12 +62,18 @@ def _merge(base: dict, over: dict) -> dict:
     return out
 
 
+def _toml(path: Path) -> dict:
+    """A settings file; ``utf-8-sig``: Notepad may put a mark before the text. Raises OSError, or ValueError when it is
+    not TOML (TOMLDecodeError) or not UTF-8 (UnicodeDecodeError)."""
+    return tomllib.loads(path.read_text(encoding="utf-8-sig"))
+
+
 def load(homes: Homes) -> tuple[dict, list[str]]:
     try:
-        raw = tomllib.loads(homes.config.read_text(encoding="utf-8"))
+        raw = _toml(homes.config)
     except FileNotFoundError:
         return dict(DEFAULTS), []
-    except (OSError, ValueError) as exc:  # TOMLDecodeError and UnicodeDecodeError are ValueErrors
+    except (OSError, ValueError) as exc:
         return dict(DEFAULTS), [f"{homes.config}: {type(exc).__name__} — defaults used"]
     unknown = sorted(set(raw) - set(DEFAULTS))
     settings = _merge(DEFAULTS, {k: v for k, v in raw.items() if k in DEFAULTS})
@@ -100,7 +106,7 @@ def set_time(homes: Homes, value: str) -> str:
     Returns the value kept."""
     kept = normal_time(value)
     try:
-        text = homes.config.read_bytes().decode("utf-8") if homes.config.exists() else ""
+        text = homes.config.read_bytes().decode("utf-8-sig") if homes.config.exists() else ""
         tomllib.loads(text)
     except (OSError, ValueError) as exc:
         raise ValueError(f"{homes.config} cannot be read ({type(exc).__name__}); fix it first, nothing was written") from exc
@@ -164,16 +170,17 @@ def holomem_store(homes: Homes) -> Store:
     problems: list[str] = []
     if cfg_path.exists():
         try:
-            raw = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            problems.append(f"{cfg_path}: {type(exc).__name__}")
+            raw = _toml(cfg_path)
+        except (OSError, ValueError) as exc:
+            problems.append(f"holographic-memory's settings {cfg_path}: {type(exc).__name__} — its default store and "
+                            "scope are read")
     db = str(raw.get("db_path") or "").strip()
     path = Path(os.path.expandvars(db)).expanduser() if db else homes.holomem / "memory_store.db"
     scope = str(raw.get("scope") or "global").strip().lower()
     trust = raw.get("min_trust_threshold")
     trust = float(trust) if isinstance(trust, (int, float)) else None
     if scope not in ("global", "project"):
-        problems.append(f"scope {scope!r} unknown — treated as global")
+        problems.append(f"holographic-memory's scope {scope!r} is unknown — treated as global")
         scope = "global"
     return Store(path, scope, trust, problems)
 

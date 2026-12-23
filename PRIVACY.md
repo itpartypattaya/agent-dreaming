@@ -47,7 +47,7 @@ evidence snippet. Memory notes are not copied either: a question quotes the note
 holds a secret (a key, token, password) or an instruction aimed at an agent is left out of the pass entirely.
 
 When a fact is forgotten in holographic-memory, or an observation deleted from the MCP `memory` file, `dreamem
-forget-sweep` (and every pass) removes it from these files.
+forget-sweep` (and every pass, every `dreamem show`, and the `dreamem applied` of a "forget") removes it from these files.
 
 ## What it shares
 

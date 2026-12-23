@@ -2429,7 +2429,7 @@ def recent_confirmations(db, rest_days=CONFIRM_REST_DAYS, now=None):
     if not db or not os.path.exists(db):
         return None
     try:
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        conn = _conn(db)
         try:
             if not conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'fact_confirmations'"
                                 ).fetchone():
@@ -2453,7 +2453,7 @@ def confirmed_facts(db):
     if not db or not os.path.exists(db):
         return None
     try:
-        conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        conn = _conn(db)
         try:
             versions = _table_columns(conn, "fact_versions")
             if not versions:
@@ -4114,13 +4114,15 @@ def release_pair(seen, pair_key, number=None):
 
 
 def _keep_and_copy(a, b, fa, fb, versions):
-    """Which of two facts stays: the side whose numbers and names hold the other's (and more), then more
-    significant words, then the origin (said / confirmed over unknown over inferred), more versions, more
-    retrievals, the smaller id."""
+    """Which of two facts stays: what a person said or confirmed over what nobody did (an agent's longer conclusion must
+    not take its place; its extra words are shown), then the side whose numbers and names hold the other's (and
+    more), then more significant words, then the origin (unknown over inferred), more versions, more retrievals, the
+    smaller id."""
     def rank(f, mine, other):
         superset = (mine.anchors >= other.anchors and mine.names >= other.names
                     and (mine.anchors != other.anchors or mine.names != other.names))
-        return (superset, len(mine.words), _ORIGIN_RANK.get(f.get("origin"), 1), versions.get(f["fact_id"], 0),
+        origin = _ORIGIN_RANK.get(f.get("origin"), 1)
+        return (origin == 2, superset, len(mine.words), origin, versions.get(f["fact_id"], 0),
                 f.get("retrieval_count") or 0, -f["fact_id"])
     return ((a, fa), (b, fb)) if rank(a, fa, fb) >= rank(b, fb, fa) else ((b, fb), (a, fa))
 

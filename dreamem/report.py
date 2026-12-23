@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .questions import CLOSED, DEFERRED, OPEN, settled
+from .questions import CLOSED, DEFERRED, OPEN, forgotten, settled
 
 SECTION_TITLE = {
     "unbacked": "recorded as the person's, but no message or pick of theirs was read near it — was it their answer?",
@@ -33,10 +33,6 @@ def _q(text, n=None):
     """*text* on one line, whole; with *n*, its first n characters and a mark that it goes on."""
     text = (text or "").replace("\n", " ").strip()
     return f"«{text if n is None or len(text) <= n else text[:n] + '…'}»"
-
-
-def forgotten(q: dict) -> bool:
-    return q.get("failure") == "forgotten"
 
 
 def question_text(q: dict) -> str:
@@ -185,7 +181,8 @@ def summary_line(entries: dict) -> str | None:
         if not isinstance(e, dict):
             continue
         total += e.get("open", 0)
-        day = max(day, (e.get("generated_at") or "")[:10])
+        if e.get("generated_at"):  # kept in UTC; a pass at 00:30 is not yesterday's for the person
+            day = max(day, local_time(e["generated_at"])[:10])
         for k, v in (e.get("sections") or {}).items():
             kinds[k] = kinds.get(k, 0) + v
     if not total:

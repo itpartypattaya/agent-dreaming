@@ -73,6 +73,8 @@ def _ask(cmd: list[str], homes: Homes, pair: str) -> tuple[dict | None, str | No
     try:
         done = subprocess.run([*cmd, "bridge", "candidates", pair, "--json"], stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=TIMEOUT,
+                              # the nightly task has no console: without this, one would flash up for each pair
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                               env={**os.environ, "HOLOMEM_HOME": str(homes.holomem)})
     except subprocess.TimeoutExpired:
         return None, "timeout"

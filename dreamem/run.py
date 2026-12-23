@@ -23,7 +23,7 @@ from . import bridge, candidates, config, engineapi, notes, providers, questions
 from .engineapi import engine_config, run_night
 from .engineapi import forget_sweep as engine_forget_sweep
 from .fsutil import read_json, remove_partials, write_json, write_private
-from .lock import Lock
+from .lock import BUSY, BUSY_CODE, Lock
 from .paths import Homes
 from .sources import COMPLETE
 from .sources import claude_code as src_claude
@@ -227,7 +227,8 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
     offered = []
     limit = int(settings.get("max_candidates", 10))
     if profile.store is not None and limit > 0 and data.get("salt") and "save" in prov.answers("new_candidate"):
-        found = candidates.find(readable, prov.current_texts() + [n.text for n in data["basic_notes"]], data["salt"])
+        found = candidates.find(readable, prov.current_texts() + [n.text for n in data["basic_notes"]], data["salt"],
+                                engineapi.zone(tz))
         asked = {o["ref"]["id"] for o in otherwise}  # a message that speaks against a fact is one question, not two
         offered = [c for c in found if c["ref"]["id"] not in asked
                    and not questions.candidate_rests(state_dir, c["clause"])][:limit]
@@ -321,13 +322,13 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
 def run(homes: Homes, *, if_due: bool = False, dry_run: bool = False, only: list[str] | None = None,
         out=sys.stdout) -> int:
     settings, warnings = config.load(homes)
-    for w in warnings:
+    for w in warnings + config.holomem_store(homes).problems:
         print(f"warning: {w}", file=out)
     lock = Lock(homes.lock, wait=0 if if_due else 5)
     if not lock.acquire():
         if not if_due:
-            print("another dreamem pass holds ~/.dreaming right now; try again in a minute", file=out)
-        return 0 if if_due else 3
+            print(BUSY, file=out)
+        return 0 if if_due else BUSY_CODE
     try:
         if if_due and not due(homes):
             return 0
@@ -397,6 +398,46 @@ def _fact_ids(node) -> set[int]:
     return set()
 
 
+def save_night(homes: Homes, profile: str, doc: dict) -> None:
+    """The night's questions after an answer or a sweep: the file, the report rendered from it, and the counts a session
+    starts with."""
+    pdir = homes.profile(profile)
+    write_json(pdir / "questions.json", doc)
+    write_private(pdir / "report.md", report.render(doc))
+    summary = read_json(homes.summary, {}) or {}
+    entry = (summary.setdefault("profiles", {})).setdefault(profile, {})
+    sections = questions.open_sections(doc["questions"])
+    entry.update(generated_at=doc["generated_at"], open=sum(sections.values()), sections=sections)
+    write_json(homes.summary, summary)
+
+
+def sweep_profile(homes: Homes, profile: str, doc: dict, prov, gone: set) -> tuple[int, bool]:
+    """Take the facts in *gone* out of every copy this profile keeps; the caller holds the lock and has read *doc* and a
+    readable store. (questions scrubbed, whether every copy could be cleaned)."""
+    pdir = homes.profile(profile)
+    about = [q for q in doc["questions"] if gone & questions.fact_ids(q)]
+    fresh = [q for q in about if not questions.forgotten(q)]
+    for q in fresh:
+        questions.forget(q)
+    waiting = doc.get("unaudited") or []  # checks a partial night put off
+    doc["unaudited"] = [w for w in waiting if w["fact_id"] not in gone]
+    if fresh or len(doc["unaudited"]) != len(waiting):
+        save_night(homes, profile, doc)
+    questions.drop_rests(pdir / "state", gone)  # the agent's rests of a forgotten fact (digests of its text)
+    if gone & _fact_ids(read_json(pdir / "dream.json", {})):
+        # The night's output holds facts that never became a question too: removed whole, it is a record.
+        (pdir / "dream.json").unlink(missing_ok=True)
+    errors = None
+    if doc.get("store") and prov.name == providers.DEFAULT:  # the engine's own sweep reads the store
+        cfg = engine_config(store=Path(doc["store"]), settings={}, tz="UTC", min_trust=None)
+        errors = engine_forget_sweep(state_dir=pdir / "state", config=cfg).get("errors")
+    elif doc.get("store"):  # another system: what it no longer holds, swept from the engine's copies
+        cfg = engine_config(store=None, settings={}, tz="UTC", min_trust=None, external=True)
+        errors = engine_forget_sweep(state_dir=pdir / "state", config=cfg, tombstones=gone,
+                                     facts=prov.facts() or []).get("errors")
+    return len(about), not errors
+
+
 def forget_sweep(homes: Homes, out=sys.stdout) -> int:
     """Remove facts forgotten since the night from our copies: the questions (and the report rendered from them), the
     night's JSON, and — through the engine's own sweep — its cooldowns, reject list, proposals and diary."""
@@ -412,31 +453,8 @@ def forget_sweep(homes: Homes, out=sys.stdout) -> int:
                 problems += 1
                 continue
             gone = prov.gone() if doc.get("store") else set()
-            scrubbed = 0
-            for q in doc["questions"]:
-                if gone & questions.fact_ids(q):
-                    for k in questions.FACT_WORDS:
-                        q.pop(k, None)
-                    q["failure"] = "forgotten"
-                    if q["status"] in questions.OPEN:
-                        q["status"] = questions.FAILED
-                    scrubbed += 1
-            waiting = doc.get("unaudited") or []  # checks a partial night put off
-            doc["unaudited"] = [w for w in waiting if w["fact_id"] not in gone]
-            if scrubbed or len(doc["unaudited"]) != len(waiting):
-                write_json(pdir / "questions.json", doc)
-                write_private(pdir / "report.md", report.render(doc))
-            questions.drop_rests(pdir / "state", gone)  # the agent's rests of a forgotten fact (digests of its text)
-            if gone & _fact_ids(read_json(pdir / "dream.json", {})):
-                # The night's output holds facts that never became a question too: removed whole, it is a record.
-                (pdir / "dream.json").unlink(missing_ok=True)
-            if doc.get("store") and prov.name == providers.DEFAULT:  # the engine's own sweep reads the store
-                cfg = engine_config(store=Path(doc["store"]), settings={}, tz="UTC", min_trust=None)
-                problems += bool(engine_forget_sweep(state_dir=pdir / "state", config=cfg).get("errors"))
-            elif doc.get("store"):  # another system: what it no longer holds, swept from the engine's copies
-                cfg = engine_config(store=None, settings={}, tz="UTC", min_trust=None, external=True)
-                problems += bool(engine_forget_sweep(state_dir=pdir / "state", config=cfg, tombstones=gone,
-                                                     facts=prov.facts() or []).get("errors"))
+            scrubbed, clean = sweep_profile(homes, pdir.name, doc, prov, gone)
+            problems += not clean
             print(f"{pdir.name}: {scrubbed} question(s) scrubbed", file=out)
         return 1 if problems else 0
 
@@ -455,7 +473,8 @@ def status(homes: Homes, out=sys.stdout) -> int:
         err = f" — error: {entry['error']}" if entry.get("error") else ""
         cov = ", ".join(f"{k} {v}" for k, v in (entry.get("coverage") or {}).items())
         kind = "" if p.provider == providers.DEFAULT else f" ({providers.get(p.provider).title})"
-        print(f"profile {p.name}{kind}: store {p.store or 'none'}; last night {entry.get('generated_at', 'never')}; "
+        night = report.local_time(entry["generated_at"]) if entry.get("generated_at") else "never"
+        print(f"profile {p.name}{kind}: store {p.store or 'none'}; last night {night}; "
               f"open {entry.get('open', 0)}{'; coverage ' + cov if cov else ''}{err}", file=out)
     chosen = settings.get("dream_time") or "not chosen (the first session of each day)"
     print(f"dream time: {'the first session of each day' if chosen == config.ANY_TIME else chosen}", file=out)
@@ -473,6 +492,6 @@ def status(homes: Homes, out=sys.stdout) -> int:
     starters = install.pass_starters(homes)
     print("nightly run: " + (", ".join(starters) if starters else
                                   install.NOTHING_RUNS.split(": ", 1)[1]), file=out)
-    for w in warnings:
+    for w in warnings + store_cfg.problems:
         print(f"warning: {w}", file=out)
     return 0

@@ -5,6 +5,7 @@ import argparse
 import sys
 
 from . import __version__, config, hooks, install, review, run
+from .lock import BUSY, BUSY_CODE, Busy
 from .paths import homes
 
 
@@ -97,6 +98,14 @@ def build() -> argparse.ArgumentParser:
 def main(argv=None) -> int:
     _utf8()
     args = build().parse_args(argv)
+    try:
+        return _command(args)
+    except Busy:  # the night's pass, or another session's review, for longer than the command waits
+        print(f"{BUSY} (`dreamem {args.cmd}` did nothing)")
+        return BUSY_CODE
+
+
+def _command(args) -> int:
     h = homes()
     if args.cmd == "run":
         return run.run(h, if_due=args.if_due, dry_run=args.dry_run, only=args.profile)

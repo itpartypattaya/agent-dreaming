@@ -23,6 +23,11 @@ def is_envelope(text: str) -> bool:
     return bool(dream.is_harness_envelope(text or ""))
 
 
+def zone(name: str):
+    """The time zone the engine counts days in under this name (UTC for one it does not know)."""
+    return dream._tz(name)
+
+
 def entry_key(entry: str) -> str:
     """The key the engine gives a note's "still relevant?" cooldown."""
     return dream._entry_key(entry)

@@ -24,6 +24,10 @@ class Busy(Exception):
     """Another process holds the lock."""
 
 
+BUSY = "another dreamem pass holds ~/.dreaming right now; try again in a minute"
+BUSY_CODE = 3
+
+
 def _try_lock(fd: int) -> bool:
     try:
         if sys.platform == "win32":
