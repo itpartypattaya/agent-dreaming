@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.8 — 2026-12-25
+
+- The filter of secrets is the one of holographic-memory 0.21.9. A password after the place it is kept in was not seen as a secret in
+  some forms («Die Kennwörter liegen im Tresor: …», «…, es ist Büro2026», «Пароль сменили, номер заявки: …, это новый пароль»), so such
+  a message was read in the night. An ordinary sentence there, "stored with KeePassXC2, rotated on May 12, 2026", was taken for a secret
+  and is read now. The skill's text did not change.
+
 ## 0.12.7 — 2026-12-25
 
 - The filter of secrets is the one of holographic-memory 0.21.6. A password in one German or Dutch word with what it is for was not
