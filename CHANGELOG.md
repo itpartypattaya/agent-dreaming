@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.6 — 2026-12-24
+
+- The filter of secrets is the one of holographic-memory 0.21.5. The id of a request beside a password was taken for the password
+  ("For password resets, the request ID is …"), so such a message was not read in the night; it is now. The night's own rule is
+  stricter, as before: a message with a value after a colon in a sentence about a password, "The password was reset by Vera,
+  ticket number: INC0045321", is still not read. The skill's text did not change.
+
 ## 0.12.5 — 2026-12-24
 
 - The filter of secrets is the one of holographic-memory 0.21.4. A password said after the place it is kept in was not seen as a

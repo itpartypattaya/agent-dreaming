@@ -14,7 +14,9 @@ SECRETS = ["Пароль почты Веры kotik2019", "Password of the club a
 PLAIN = ["Пароль пользователя alex2024 сброшен", "Anchorage, AK 99501", "SORT_KEY=created_at orders the list",
          "Пароль от роутера хранится в менеджере паролей", "Магазин закрывается в девять вечера по пятницам"]
 # Everyday sentences the filter of holographic-memory 0.20.0 took for a secret or an order (fixed in 0.21.0)
-EVERYDAY = [  # the first line: refused up to 0.21.3, the second up to 0.21.2
+EVERYDAY = [  # the first line, the id of a request beside a password: refused in 0.21.4
+            "For password resets, the request ID is AbC123xyz789", "The API key was rotated, request ID: AbC123xyz789",
+            # refused up to 0.21.3, and the next line up to 0.21.2
             "The router password is written on Keenetic4G", "The password is stored with KeePassXC2",
             "Марк хранит пароль от Wi-Fi в KeePassXC2", "Доступ к серверу: VPN/WireGuard2024", "Логин в Instagram: itparty/pattaya2024",
             "Пароль от Wi-Fi Марк хранит в KeePassXC2", "The wifi password is stored in KeePassXC2",
@@ -23,7 +25,10 @@ EVERYDAY = [  # the first line: refused up to 0.21.3, the second up to 0.21.2
             "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
             "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
-STILL = [  # the first lines: a password after the place it is kept in, let through up to 0.21.3
+STILL = [  # the first lines: a number that is the password, or may be, with the words of a request about it
+         "Пин-код — номер заявки: 482190", "The PIN is the ticket number: 482190", "I changed the door PIN, order number: 482190",
+         "The password was reset by Vera, ticket number: Zx9abcd77 is the new password",
+         # a password after the place it is kept in, let through up to 0.21.3
          "Пароль хранится в KeePassXC2, он Zx9abcd77", "The password is stored in KeePassXC2, it is Zx9abcd77",
          # and a login and its password, up to 0.21.2
          "Доступ к серверу: admin/Summer2024", "Учётка vera/Kitty2019", "Login: admin/Summer2024",
@@ -34,6 +39,10 @@ STILL = [  # the first lines: a password after the place it is kept in, let thro
          "Пароль сервера Summer2024 работает", "Пароль сервера Summer2024 сохрани", "Ключ шифрования проекта Bluebird2024Phoenix",
          # the key given outright: the filter of 0.21.1 took it for the project's name
          "Ключ шифрования проекта: Bluebird2024Phoenix хранится в сейфе", "Ключ проекта — Bluebird2024Phoenix нужно сменить"]
+
+# The filter lets these through since 0.21.5; the night's own rule about a word for a password and a value after a colon
+# (engine dream._password_marker_unsafe) is stricter, and such a message is still not read
+ONLY_THE_FILTER = ["The password was reset by Vera, ticket number: INC0045321", "Пароль сбросила Вера, ID заявки: AbC123xyz789"]
 
 
 def test_the_copy_is_the_filter_of_the_memory_these_tests_run_with():
@@ -51,6 +60,12 @@ def test_a_secret_said_in_a_sentence_is_one(text):
 
 @pytest.mark.parametrize("text", STILL)
 def test_a_secret_in_the_words_of_an_everyday_sentence_is_one(text):
+    assert engineapi.classify(text) == "secret"
+
+
+@pytest.mark.parametrize("text", ONLY_THE_FILTER)
+def test_the_night_is_stricter_than_the_filter_about_a_value_after_a_colon(text):
+    assert ours._recall_problem(text) is None
     assert engineapi.classify(text) == "secret"
 
 
