@@ -14,7 +14,9 @@ SECRETS = ["Пароль почты Веры kotik2019", "Password of the club a
 PLAIN = ["Пароль пользователя alex2024 сброшен", "Anchorage, AK 99501", "SORT_KEY=created_at orders the list",
          "Пароль от роутера хранится в менеджере паролей", "Магазин закрывается в девять вечера по пятницам"]
 # Everyday sentences the filter of holographic-memory 0.20.0 took for a secret or an order (fixed in 0.21.0)
-EVERYDAY = [  # the first line, the id of a request beside a password: refused in 0.21.4
+EVERYDAY = [  # the first lines, an ordinary sentence after the place a password is kept in: refused up to 0.21.8
+            "The password is stored with KeePassXC2, rotated on May 12, 2026", "The password is stored with KeePassXC2, it is backed up daily",
+            # the id of a request beside a password: refused in 0.21.4
             "For password resets, the request ID is AbC123xyz789", "The API key was rotated, request ID: AbC123xyz789",
             "Der Passwortmanager ist Bitwarden", "Ich habe das Adminpasswort gestern geändert",
             # refused up to 0.21.3, and the next line up to 0.21.2
@@ -26,7 +28,10 @@ EVERYDAY = [  # the first line, the id of a request beside a password: refused i
             "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
             "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
-STILL = [  # the first lines: a password in one German or Dutch word with what it is for, let through up to 0.21.5
+STILL = [  # the first lines: a password after the place it is kept in, in the forms let through up to 0.21.8
+         "Die Kennwörter liegen im Tresor: Zx9abcd77", "Das Passwort liegt im Tresor, es ist Büro2026",
+         "Het wachtwoord ligt in de kluis en is kotik2019", "Пароль сменили, номер заявки: Summer2026, это новый пароль",
+         # a password in one German or Dutch word with what it is for, let through up to 0.21.5
          "Mein Standardpasswort ist Sommer2026!", "Das Adminpasswort lautet Haus2024", "Het wifiwachtwoord is Huis2024",
          "Das Adminpasswort liegt im Tresor, es ist kotik2019",
          # a number that is the password, or may be, with the words of a request about it
@@ -46,7 +51,8 @@ STILL = [  # the first lines: a password in one German or Dutch word with what i
 
 # The filter lets these through since 0.21.5; the night's own rule about a word for a password and a value after a colon
 # (engine dream._password_marker_unsafe) is stricter, and such a message is still not read
-ONLY_THE_FILTER = ["The password was reset by Vera, ticket number: INC0045321", "Пароль сбросила Вера, ID заявки: AbC123xyz789"]
+ONLY_THE_FILTER = ["The password was reset by Vera, ticket number: INC0045321. The new password is in Bitwarden.",
+                   "The password was reset by Vera, ticket number: INC0045321", "Пароль сбросила Вера, ID заявки: AbC123xyz789"]
 
 
 def test_the_copy_is_the_filter_of_the_memory_these_tests_run_with():
