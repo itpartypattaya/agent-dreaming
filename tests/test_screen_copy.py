@@ -16,6 +16,7 @@ PLAIN = ["Пароль пользователя alex2024 сброшен", "Ancho
 # Everyday sentences the filter of holographic-memory 0.20.0 took for a secret or an order (fixed in 0.21.0)
 EVERYDAY = [  # the first line, the id of a request beside a password: refused in 0.21.4
             "For password resets, the request ID is AbC123xyz789", "The API key was rotated, request ID: AbC123xyz789",
+            "Der Passwortmanager ist Bitwarden", "Ich habe das Adminpasswort gestern geändert",
             # refused up to 0.21.3, and the next line up to 0.21.2
             "The router password is written on Keenetic4G", "The password is stored with KeePassXC2",
             "Марк хранит пароль от Wi-Fi в KeePassXC2", "Доступ к серверу: VPN/WireGuard2024", "Логин в Instagram: itparty/pattaya2024",
@@ -25,7 +26,10 @@ EVERYDAY = [  # the first line, the id of a request beside a password: refused i
             "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
             "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
-STILL = [  # the first lines: a number that is the password, or may be, with the words of a request about it
+STILL = [  # the first lines: a password in one German or Dutch word with what it is for, let through up to 0.21.5
+         "Mein Standardpasswort ist Sommer2026!", "Das Adminpasswort lautet Haus2024", "Het wifiwachtwoord is Huis2024",
+         "Das Adminpasswort liegt im Tresor, es ist kotik2019",
+         # a number that is the password, or may be, with the words of a request about it
          "Пин-код — номер заявки: 482190", "The PIN is the ticket number: 482190", "I changed the door PIN, order number: 482190",
          "The password was reset by Vera, ticket number: Zx9abcd77 is the new password",
          # a password after the place it is kept in, let through up to 0.21.3
