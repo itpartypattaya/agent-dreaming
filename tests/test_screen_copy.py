@@ -1,6 +1,7 @@
 """The filter of secrets is holographic-memory's own: what the memory refuses, the night does not read either (review of
 2026-12-23: the copy kept here had fallen behind)."""
 import io
+import time
 from pathlib import Path
 
 import pytest
@@ -61,6 +62,21 @@ def test_the_copy_is_the_filter_of_the_memory_these_tests_run_with():
     note, start = text.split('"""', 1)
     assert note and all(line.startswith("#") for line in note.splitlines())
     assert '"""' + start == Path(theirs.__file__).read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("before", ["Доступ к серверу: vera/", "Login: vera/"], ids=["access", "login"])
+@pytest.mark.parametrize("end", ["1", ""], ids=["number", "none"])
+def test_a_long_word_in_capitals_after_a_login_is_judged_at_once(before, end):
+    """The night puts every message through the filter, so one of them must not keep it from ending. Up to 0.21.10 the filter tried
+    every way to divide a run of capitals into words, and 60 of them would take hours. The length grows step by step: a relapse
+    fails at some 30 letters and does not hang the suite."""
+    for length in range(16, 65, 2):  # 64: the longest second part of "login/password" the filter takes
+        best = float("inf")
+        for letters in ("ABCD", "BCDA", "CDAB"):  # the best of three, for a busy machine; the night remembers a text it has seen
+            start = time.perf_counter()
+            engineapi.classify(before + (letters * 16)[:length - len(end)] + end)
+            best = min(best, time.perf_counter() - start)
+        assert best < 0.1, f"{length} letters: {best:.2f} s"
 
 
 @pytest.mark.parametrize("text", SECRETS)

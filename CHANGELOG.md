@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.9 — 2026-12-28
+
+- One message can no longer keep the night from ending. The filter of secrets is the one of holographic-memory 0.21.11: a long word in
+  capitals after a login ("Login: vera/…") took it exponential time, a tenth of a second at 30 letters and hours at 60, and the night puts
+  every message through it. What counts as a secret is the same. The skill's text did not change.
+
 ## 0.12.8 — 2026-12-25
 
 - The filter of secrets is the one of holographic-memory 0.21.9. A password after the place it is kept in was not seen as a secret in
