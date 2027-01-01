@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.12 — 2027-01-02
+
+- The filter of secrets is the one of holographic-memory 0.21.14. A login with a file or a folder named shortly before it was let through:
+  «Die Datei enthält Login: vera/Kitty2019» and "Shared folder login: vera/Kitty2019" were not seen as secrets in 0.12.11, so such a
+  message was read in the night.
+
 ## 0.12.11 — 2027-01-01
 
 - The filter of secrets is the one of holographic-memory 0.21.13. A login with its password in a list («Доступы:\n- сервер: vera /

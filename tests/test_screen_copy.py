@@ -34,7 +34,10 @@ EVERYDAY = [  # the first lines, an ordinary sentence after the place a password
             "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
             "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
-STILL = [  # the first lines: a login with its password in a list, and after the words for access in other languages, let through up to 0.21.12
+STILL = [  # the first lines: a login with a file or a folder named shortly before it, let through in 0.21.13
+         "Datei hochgeladen – Login: vera/Kitty2019", "Die Datei enthält Login: vera/Kitty2019", "Shared folder login: vera/Kitty2019",
+         "In folder backups — Login: vera/Kitty2019", "文件已上传 账号: vera/Kitty2019",
+         # a login with its password in a list, and after the words for access in other languages, let through up to 0.21.12
          "Доступы:\n- почта: example.com\n- сервер: vera / Kitty2019", "- сервер: vera / Kitty7Cat", "Credentials:\n- site: example.com\n- panel: vera / Kitty2019",
          "Zugang zum Server: vera/Kitty2019", "Acceso al servidor: vera/Kitty2019", "Обліковий запис: vera/Kitty2019", "账号: vera/Kitty2019",
          # a login and a password of two words around one to three digits, let through up to 0.21.11
