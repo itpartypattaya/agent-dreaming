@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.10 — 2027-01-01
+
+- The filter of secrets is the one of holographic-memory 0.21.12. A login with a password of two words around one to three digits was
+  taken for a thing's name («Доступ к серверу: vera/Kitty7Cat», "Login: vera/Winter9Storm"), so such a message was read in the night.
+  After a project, a repository or a service called by its name such a pair is no secret, as before; «Доступ к стенду: acme/Stage2Prod»
+  is taken for one now. The skill's text did not change.
+
 ## 0.12.9 — 2026-12-28
 
 - One message can no longer keep the night from ending. The filter of secrets is the one of holographic-memory 0.21.11: a long word in

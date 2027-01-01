@@ -17,6 +17,9 @@ PLAIN = ["Пароль пользователя alex2024 сброшен", "Ancho
 # Everyday sentences the filter of holographic-memory 0.20.0 took for a secret or an order (fixed in 0.21.0)
 EVERYDAY = [  # the first lines, an ordinary sentence after the place a password is kept in: refused up to 0.21.8
             "The password is stored with KeePassXC2, rotated on May 12, 2026", "The password is stored with KeePassXC2, it is backed up daily",
+            # what is written with a slash itself: a project, a repository, a service by its name
+            "Доступ к проекту: acme/Stage2Prod", "Доступ к проекту на сервере: acme/Stage2Prod", "Access to the repo: acme/Shop12App",
+            "Логин в Notion: vera/Team2Hub",
             # the id of a request beside a password: refused in 0.21.4
             "For password resets, the request ID is AbC123xyz789", "The API key was rotated, request ID: AbC123xyz789",
             "Der Passwortmanager ist Bitwarden", "Ich habe das Adminpasswort gestern geändert",
@@ -29,7 +32,10 @@ EVERYDAY = [  # the first lines, an ordinary sentence after the place a password
             "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
             "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
-STILL = [  # the first lines: a password after the place it is kept in, in the forms let through up to 0.21.8
+STILL = [  # the first lines: a login and a password of two words around one to three digits, let through up to 0.21.11
+         "Доступ к серверу: vera/Kitty7Cat", "Логин: vera/Dragon12Fire", "Учётка в CRM: vera/Sunny3Day", "Логин: Vera/Kitty7Cat",
+         "Доступ к серверу проекта: vera/Horse123Battery", "Login: vera/Winter9Storm", "Login zum Server: vera/Kitty7Cat",
+         # a password after the place it is kept in, in the forms let through up to 0.21.8
          "Die Kennwörter liegen im Tresor: Zx9abcd77", "Das Passwort liegt im Tresor, es ist Büro2026",
          "Het wachtwoord ligt in de kluis en is kotik2019", "Пароль сменили, номер заявки: Summer2026, это новый пароль",
          # a password in one German or Dutch word with what it is for, let through up to 0.21.5
