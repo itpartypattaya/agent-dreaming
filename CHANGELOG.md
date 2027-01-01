@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.11 — 2027-01-01
+
+- The filter of secrets is the one of holographic-memory 0.21.13. A login with its password in a list («Доступы:\n- сервер: vera /
+  Kitty2019») and after the words for an access or an account in other languages («Zugang zum Server: …», «账号: …») was not seen as a
+  secret, so such a message was read in the night. A folder, a file and a repository are no login in those languages either. The
+  skill's text did not change.
+
 ## 0.12.10 — 2027-01-01
 
 - The filter of secrets is the one of holographic-memory 0.21.12. A login with a password of two words around one to three digits was

@@ -17,6 +17,8 @@ PLAIN = ["Пароль пользователя alex2024 сброшен", "Ancho
 # Everyday sentences the filter of holographic-memory 0.20.0 took for a secret or an order (fixed in 0.21.0)
 EVERYDAY = [  # the first lines, an ordinary sentence after the place a password is kept in: refused up to 0.21.8
             "The password is stored with KeePassXC2, rotated on May 12, 2026", "The password is stored with KeePassXC2, it is backed up daily",
+            # a list of something else, and a place in another language
+            "- сервер: backups/Photos2024", "- роутер: tp-link / ArcherC80", "- книга: vera / Kitty2019", "Acceso al repositorio: acme/Tienda2025",
             # what is written with a slash itself: a project, a repository, a service by its name
             "Доступ к проекту: acme/Stage2Prod", "Доступ к проекту на сервере: acme/Stage2Prod", "Access to the repo: acme/Shop12App",
             "Логин в Notion: vera/Team2Hub",
@@ -32,7 +34,10 @@ EVERYDAY = [  # the first lines, an ordinary sentence after the place a password
             "Ключ Figma файла AbCdEfGh1234567890XyZ", "Lena's credentials: MBA/CFA2019Level3",
             "Пароль сервера Prod2026 находится в сейфе", "Пароль сервера Prod2026 нужно сменить"]
 # ...and what stands in the same words and is one
-STILL = [  # the first lines: a login and a password of two words around one to three digits, let through up to 0.21.11
+STILL = [  # the first lines: a login with its password in a list, and after the words for access in other languages, let through up to 0.21.12
+         "Доступы:\n- почта: example.com\n- сервер: vera / Kitty2019", "- сервер: vera / Kitty7Cat", "Credentials:\n- site: example.com\n- panel: vera / Kitty2019",
+         "Zugang zum Server: vera/Kitty2019", "Acceso al servidor: vera/Kitty2019", "Обліковий запис: vera/Kitty2019", "账号: vera/Kitty2019",
+         # a login and a password of two words around one to three digits, let through up to 0.21.11
          "Доступ к серверу: vera/Kitty7Cat", "Логин: vera/Dragon12Fire", "Учётка в CRM: vera/Sunny3Day", "Логин: Vera/Kitty7Cat",
          "Доступ к серверу проекта: vera/Horse123Battery", "Login: vera/Winter9Storm", "Login zum Server: vera/Kitty7Cat",
          # a password after the place it is kept in, in the forms let through up to 0.21.8
