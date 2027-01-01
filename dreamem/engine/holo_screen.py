@@ -1,5 +1,5 @@
 # The screen for secrets and instructions to the assistant: `holomem/engine/screen.py` of holographic-memory (same
-# author, MIT) at 5e795a4 (after v0.21.13), whole and unchanged below this note. Fix a rule there and copy the file again: the copy of
+# author, MIT) at v0.21.14, whole and unchanged below this note. Fix a rule there and copy the file again: the copy of
 # 0.22.1 that was kept here by hand fell behind, and a password the memory refused was still read by the night.
 # flake8: noqa
 # fmt: off
