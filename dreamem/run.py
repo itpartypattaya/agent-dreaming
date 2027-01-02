@@ -355,7 +355,7 @@ def run(homes: Homes, *, if_due: bool = False, dry_run: bool = False, only: list
                                                  summary.get("pitfalls"))
         else:
             summary.pop("pitfalls", None)
-        data["pitfalls"] = pitfalls.news(summary)
+        data["pitfalls"] = pitfalls.news(summary, settings)
         unknown = sorted(set(only or ()) - {p.name for p in profiles})
         if unknown:
             print(f"no profile {', '.join(unknown)}; there is: {', '.join(p.name for p in profiles) or 'none'}", file=out)

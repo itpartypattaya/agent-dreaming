@@ -108,7 +108,7 @@ def session_start(homes: Homes, client: str, *, background: bool = False, out=No
         shown = summary.get("shown") or {}
         line = marked = None
         if not (shown.get("on") == run.today() and float(shown.get("night") or 0) >= night):
-            marked = pitfalls.news(summary)
+            marked = pitfalls.news(summary, config.load(homes)[0])
             line = report.summary_line(summary.get("profiles") or {}, marked)
         try:
             ask = _ask_time(homes)

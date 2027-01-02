@@ -126,6 +126,17 @@ def test_switched_off_nothing_is_asked(world):
     assert asked(world) == []
 
 
+def test_switched_off_again_it_is_silent_at_once(world):
+    """The night before counted them; the person does not wait for the next one to be left alone."""
+    switch(world)
+    notes(world)
+    night(world)
+    switch(world, "enabled = false")
+    assert "pitfall" not in session(world) + shown(world) + status(world)
+    night(world)
+    assert "pitfalls" not in read_json(world.homes.summary)
+
+
 @pytest.mark.parametrize("text", ["note_candidates = true\n", '[note_candidates]\nenabled = "true"\n',
                                   "[note_candidates]\nenabled = true\nscript = 5\n"])
 def test_a_wrong_setting_is_named_and_asks_nothing(world, text):
@@ -214,8 +225,10 @@ def test_where_the_script_is_looked_for(world, tmp_path):
         assert pitfalls.count(world.homes, config.load(world.homes)[0]) == n
     switch(world, f"enabled = true\nscript = '{other}'")
     assert pitfalls.count(world.homes, config.load(world.homes)[0]) == 7
-    other.unlink()  # a place that was named is not replaced by a guess
-    assert pitfalls.count(world.homes, config.load(world.homes)[0]) is None
+    for gone in (other, "~no-such-user/fieldnotes.py"):  # a place that was named is not replaced by a guess
+        other.unlink(missing_ok=True)
+        switch(world, f"enabled = true\nscript = '{gone}'")
+        assert pitfalls.count(world.homes, config.load(world.homes)[0]) is None
 
 
 # -- how often -------------------------------------------------------------------------------------------------------
@@ -266,6 +279,13 @@ def test_a_session_is_told_once_a_night(world, monkeypatch):
     monkeypatch.setattr(run, "today", lambda: "2099-01-01")  # the next day, and no new night
     assert "pitfall" not in session(world)
     assert "3 marked pitfalls" in shown(world)  # who asks for the review still sees it
+
+
+def test_a_number_replaced_meanwhile_is_still_to_be_said(world):
+    """A hook reads the number, a night counts anew, the hook writes that it was said: the older one was."""
+    newer = {"pitfalls": pitfalls.night(5, None)}
+    pitfalls.told(newer, 3)
+    assert newer == {"pitfalls": {"waiting": 5, "tell": True, "told": False, "said": None}}
 
 
 def test_a_report_written_again_after_an_answer_keeps_the_line(world):

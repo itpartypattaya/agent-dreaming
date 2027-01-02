@@ -283,7 +283,7 @@ fact_source = "auto"         # auto | holographic | none
 
 [note_candidates]            # how many marked pitfalls wait to become field notes; see below
 # enabled = true             # off by default
-# script = "~/field-notes/scripts/fieldnotes.py"  # when it is not in the skills of Claude Code or Codex
+# script = "~/field-notes/scripts/fieldnotes.py"  # when it is not in the folders below
 
 [windows]
 themes_days = 14
@@ -304,7 +304,8 @@ session connected to that question's store; for another project's store it tells
 
 The [field-notes](https://github.com/itpartypattaya/field-notes) skill finds the pitfalls you mark with 🪤 in logs of
 your own and makes notes of the ones you name. With `[note_candidates]` `enabled = true` the night asks its script how
-many wait for your decision (`fieldnotes.py candidates --count`, stdin closed, at most 60 seconds) and says so in one
+many wait for your decision (`fieldnotes.py candidates --count`, stdin closed, at most 60 seconds; looked for in `skills/field-notes` of
+`~/.claude`, `~/.codex` and `~/.agents`) and says so in one
 line: "3 marked pitfalls wait to become field notes". Only the number is read, no text. The line is in the report, in
 `dreamem show` and in the line a session starts with (Codex, Antigravity); after you were shown it, it comes again when
 more wait, or after a week. It is no memory question and takes the place of none. No such skill, an older one or no

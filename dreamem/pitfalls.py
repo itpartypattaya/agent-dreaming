@@ -40,7 +40,7 @@ def script(homes: Homes, settings: dict) -> Path | None:
     and of Codex (one clone, one store of notes, so the first found will do)."""
     named = settings["note_candidates"]["script"]
     if named:
-        places = [Path(os.path.expandvars(named)).expanduser()]
+        places = [Path(os.path.expanduser(os.path.expandvars(named)))]  # a ~user that does not exist stays as it is
     else:
         places = [base / "skills" / "field-notes" / "scripts" / "fieldnotes.py"
                   for base in (homes.claude, homes.codex, Path.home() / ".agents")]
@@ -99,9 +99,9 @@ def night(number: int | None, before: dict | None) -> dict:
     return {"waiting": number, "tell": bool(number and not quiet), "told": False, "said": said if number else None}
 
 
-def news(summary: dict, *, again: bool = False) -> int | None:
-    """The number to say now, or None. *again*: also when a session was told since that night (the review)."""
-    state = summary.get("pitfalls") or {}
+def news(summary: dict, settings: dict, *, again: bool = False) -> int | None:
+    """The number to say now, or None: nothing new, or switched off since. *again*: also when a session was told since that night (the review)."""
+    state = (summary.get("pitfalls") or {}) if enabled(settings) else {}
     return state["waiting"] if state.get("tell") and (again or not state["told"]) else None
 
 

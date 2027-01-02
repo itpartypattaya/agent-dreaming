@@ -49,7 +49,7 @@ DEFAULTS = {
     # holomem when it is not on PATH.
     "bridge": {},
     # Say how many pitfalls marked in the person's logs wait to become field notes (``pitfalls``): a number only.
-    # script: where fieldnotes.py is, when field-notes is not in the skills of Claude Code or Codex.
+    # script: where fieldnotes.py is, when field-notes is not in ~/.claude/skills, ~/.codex/skills or ~/.agents/skills.
     "note_candidates": {"enabled": False, "script": ""},
 }
 ANY_TIME = "any"
