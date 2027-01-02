@@ -302,7 +302,7 @@ session connected to that question's store; for another project's store it tells
 
 ### Pitfalls that wait to become field notes
 
-The [field-notes](https://github.com/itpartypattaya/field-notes) skill finds the pitfalls you mark with 🪤 in logs of
+The [field-notes](https://github.com/itpartypattaya/field-notes) skill (2.1.0 or later) finds the pitfalls you mark with 🪤 in logs of
 your own and makes notes of the ones you name. With `[note_candidates]` `enabled = true` the night asks its script how
 many wait for your decision (`fieldnotes.py candidates --count`, stdin closed, at most 60 seconds; looked for in `skills/field-notes` of
 `~/.claude`, `~/.codex` and `~/.agents`) and says so in one
