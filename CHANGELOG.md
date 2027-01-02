@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.13.0 — 2027-01-02
 
 - **The night can say how many pitfalls wait to become field notes** (`[note_candidates]` `enabled = true`, off by default; needs
-  a [field-notes](https://github.com/itpartypattaya/field-notes) with the `candidates` command). One line with a number, in the report,
+  [field-notes](https://github.com/itpartypattaya/field-notes) 2.1.0 or later). One line with a number, in the report,
   in `dreamem show` and at the start of a session; the texts stay with the field-notes skill. After you were shown it, it comes again
   when more wait, or after a week. No answer from the script: the report is as it was, and `dreamem status` says why. The skill's text
   has a short section about it (Codex and Antigravity: run `dreamem install …` again).
