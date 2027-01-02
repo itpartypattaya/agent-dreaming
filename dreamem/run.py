@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from datetime import time as dtime
 from pathlib import Path
 
-from . import bridge, candidates, config, engineapi, notes, providers, questions, report, said, screen
+from . import bridge, candidates, config, engineapi, notes, pitfalls, providers, questions, report, said, screen
 from .engineapi import engine_config, run_night
 from .engineapi import forget_sweep as engine_forget_sweep
 from .fsutil import read_json, remove_partials, write_json, write_private
@@ -310,6 +310,8 @@ def pass_profile(pdir: Path, profile: config.Profile, settings: dict, tz: str, d
            "index_pressure": data["pressure"] if profile.notes else [],
            "screened": {**data["screened"], **{f"note_{k}": v for k, v in data["notes_screened"].items()}},
            "reopened": reopened, "acknowledged": bool(acks)}
+    if profile.name == data["exchange_profile"] and data["pitfalls"]:
+        doc["pitfalls"] = data["pitfalls"]  # a number, never a text; no question, so nothing waits for it
     write_json(pdir / "dream.json", _without_words(result))
     write_json(pdir / "questions.json", doc)
     write_private(pdir / "report.md", report.render(doc))
@@ -348,6 +350,12 @@ def run(homes: Homes, *, if_due: bool = False, dry_run: bool = False, only: list
         # profile of holographic-memory (global, notes or default). Without a pair: nothing is run, nothing said.
         data["exchange"], data["exchange_alert"] = bridge.count(homes, settings)
         data["exchange_profile"] = next((p.name for p in profiles if p.provider == providers.DEFAULT), None)
+        if pitfalls.enabled(settings):
+            summary["pitfalls"] = pitfalls.night(pitfalls.count(homes, settings, read_only=dry_run),
+                                                 summary.get("pitfalls"))
+        else:
+            summary.pop("pitfalls", None)
+        data["pitfalls"] = pitfalls.news(summary, settings)
         unknown = sorted(set(only or ()) - {p.name for p in profiles})
         if unknown:
             print(f"no profile {', '.join(unknown)}; there is: {', '.join(p.name for p in profiles) or 'none'}", file=out)
@@ -484,6 +492,12 @@ def status(homes: Homes, out=sys.stdout) -> int:
               f"open {entry.get('open', 0)}{'; coverage ' + cov if cov else ''}{err}", file=out)
     chosen = settings.get("dream_time") or "not chosen (the first session of each day)"
     print(f"dream time: {'the first session of each day' if chosen == config.ANY_TIME else chosen}", file=out)
+    if pitfalls.enabled(settings):
+        path = pitfalls.script(homes, settings)
+        waiting = (summary.get("pitfalls") or {"waiting": "no night yet"})["waiting"]
+        print("field notes: " + ("no field-notes script found ([note_candidates] script in config.toml names it)"
+                                 if path is None else f"{path} gave no number last night" if waiting is None else
+                                 waiting if isinstance(waiting, str) else report.pitfalls_wait(waiting)), file=out)
     seen = summary.get("notes") or {}
     for path in seen.get("elsewhere") or []:
         print(f"auto memory moved by a project setting to {path} — not read (it holds only in a trusted folder)",

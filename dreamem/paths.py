@@ -3,7 +3,8 @@
 Every location can be moved by an environment variable, as the tools themselves allow:
 ``DREAMEM_HOME`` (ours, ``~/.dreaming``), ``CLAUDE_CONFIG_DIR`` (``~/.claude``), ``CODEX_HOME`` (``~/.codex``),
 ``HOLOMEM_HOME`` (``~/.holographic``), ``DREAMEM_GEMINI_DIR`` (``~/.gemini``: Antigravity and Gemini CLI; the name is
-ours). Everything outside ``DREAMEM_HOME`` is read, never written.
+ours). Everything outside ``DREAMEM_HOME`` is read, never written (the field-notes script, when ``pitfalls`` runs it,
+keeps its own store).
 """
 from __future__ import annotations
 
