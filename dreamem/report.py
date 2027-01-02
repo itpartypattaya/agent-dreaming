@@ -125,6 +125,10 @@ def coverage_line(coverage: dict) -> str:
     return " · ".join(parts) or "no sessions found"
 
 
+def pitfalls_wait(n: int) -> str:
+    return f"{n} marked pitfall{' waits' if n == 1 else 's wait'} to become field notes"
+
+
 def render(doc: dict) -> str:
     qs = doc["questions"]
     open_qs = [q for q in qs if q["status"] in OPEN and q["status"] != DEFERRED and not forgotten(q)]
@@ -171,11 +175,23 @@ def render(doc: dict) -> str:
         notes.append("- held back: " + ", ".join(f"{k} {v}" for k, v in sorted(doc["skipped"].items())))
     if notes:
         lines += ["", "## Notes", *notes]
+    if doc.get("pitfalls"):
+        lines += ["", f"{pitfalls_wait(doc['pitfalls'])}: ask your agent for them (the field-notes skill)."]
     return "\n".join(lines) + "\n"
 
 
-def summary_line(entries: dict) -> str | None:
-    """'Dreaming 2026-10-30: 3 memory questions are waiting (1 duplicate, 2 facts). …' or None when nothing waits."""
+PITFALLS_HOW = ("say so to the person in one short line; if they want to go through them, use the field-notes skill (its "
+                "step for pitfalls marked in logs). Do not open or guess them before.")
+
+
+def summary_line(entries: dict, pitfalls: int | None = None) -> str | None:
+    """'Dreaming 2026-10-30: 3 memory questions are waiting (1 duplicate, 2 facts). …' or None when nothing waits.
+    *pitfalls*: how many marked pitfalls to speak of too, or alone (``pitfalls.news``)."""
+    lines = [_questions_line(entries), f"{pitfalls_wait(pitfalls)}: {PITFALLS_HOW}" if pitfalls else None]
+    return "\n\n".join(line for line in lines if line) or None
+
+
+def _questions_line(entries: dict) -> str | None:
     total, kinds, day = 0, {}, ""
     for e in entries.values():
         if not isinstance(e, dict):

@@ -21,6 +21,11 @@ connections: the pass is a local program that reads files and writes a report.
   are loaded only in the review, by `holomem bridge show`: from then on they are in that session's model context
   and history.
 
+- Only with `[note_candidates]` on (off by default): one number, how many pitfalls marked in your logs wait to become
+  field notes. The pass runs the field-notes script on this computer (`fieldnotes.py candidates --count`, stdin
+  closed); the script reads the logs you named in its own settings and keeps, in its own store, which of them it has
+  read and hashes of the marked paragraphs, no text. Whatever else it prints is dropped.
+
 Of the transcripts it keeps only what you typed yourself, within the window (30 days by default).
 
 ## What it stores

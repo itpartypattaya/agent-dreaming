@@ -22,7 +22,7 @@ import os
 import subprocess
 import sys
 
-from . import config, report, run
+from . import config, pitfalls, report, run
 from .fsutil import read_json, write_json
 from .lock import Lock
 from .paths import Homes
@@ -106,9 +106,10 @@ def session_start(homes: Homes, client: str, *, background: bool = False, out=No
         summary = read_json(homes.summary, {}) or {}
         night = newest_night(summary)
         shown = summary.get("shown") or {}
-        line = None
+        line = marked = None
         if not (shown.get("on") == run.today() and float(shown.get("night") or 0) >= night):
-            line = report.summary_line(summary.get("profiles") or {})
+            marked = pitfalls.news(summary)
+            line = report.summary_line(summary.get("profiles") or {}, marked)
         try:
             ask = _ask_time(homes)
         except Exception:  # noqa: BLE001 - not recorded, not asked: the limits hold
@@ -129,6 +130,8 @@ def session_start(homes: Homes, client: str, *, background: bool = False, out=No
             try:
                 summary = read_json(homes.summary, {}) or {}
                 summary["shown"] = {"on": run.today(), "night": night}
+                if marked:
+                    pitfalls.told(summary, marked)
                 write_json(homes.summary, summary)
             finally:
                 lock.release()

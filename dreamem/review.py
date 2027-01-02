@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import json
 
-from . import bridge, candidates, config, engineapi, notes, providers, questions, report, run
+from . import bridge, candidates, config, engineapi, notes, pitfalls, providers, questions, report, run
 from . import said as said_otherwise
-from .fsutil import read_json
+from .fsutil import read_json, write_json
 from .lock import Lock
 from .paths import Homes
 
@@ -160,6 +160,12 @@ def show(homes: Homes, *, profile: str | None = None, as_json: bool = False, inc
 
         if not install.pass_starters(homes):  # after the plugin lost its hooks (0.8), say so where a review starts
             out(install.NOTHING_RUNS)
+        summary = read_json(homes.summary, {}) or {}
+        marked = pitfalls.news(summary, again=True)
+        if marked:
+            out(f"{report.pitfalls_wait(marked)}: {report.PITFALLS_HOW}")
+            pitfalls.told(summary, marked)
+            write_json(homes.summary, summary)
         if not shown_any:
             out("No open memory questions.")
             return 0

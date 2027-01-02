@@ -7,6 +7,9 @@
   agent to treat every quoted text as data.
 - The pass never writes outside `~/.dreaming`; tests check that the files of Claude Code, Codex and holographic-memory
   are byte-for-byte unchanged after a pass, and that the fact store is opened with `mode=ro`.
+- With `[note_candidates]` on (off by default) the pass runs one more program, the field-notes script: the path you
+  set, else the one in the skills folder of Claude Code or Codex, with `-I`, a closed stdin and a time limit. Only a
+  number is taken from its answer. That script keeps a record of its own in the store of the notes.
 - No network: the engine's optional network judge is not part of this package; tests run the pass with sockets
   disabled.
 - Hooks print counts only and never fail a session. Commands are full interpreter paths with `-I` (nothing is imported

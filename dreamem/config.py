@@ -48,6 +48,9 @@ DEFAULTS = {
     # holographic-memory's fact bridge with a Hermes agent (``bridge``): [bridge] holomem = ["…", …] — how to run
     # holomem when it is not on PATH.
     "bridge": {},
+    # Say how many pitfalls marked in the person's logs wait to become field notes (``pitfalls``): a number only.
+    # script: where fieldnotes.py is, when field-notes is not in the skills of Claude Code or Codex.
+    "note_candidates": {"enabled": False, "script": ""},
 }
 ANY_TIME = "any"
 _SAFE = re.compile(r"[^A-Za-z0-9_.-]")
@@ -82,6 +85,11 @@ def load(homes: Homes) -> tuple[dict, list[str]]:
     if chosen not in ("", ANY_TIME) and dream_time(chosen) is None:
         problems.append(f"dream_time {chosen!r} is not HH:MM or {ANY_TIME!r} — the first session of each day is used")
         settings["dream_time"] = ANY_TIME
+    notes = settings["note_candidates"]
+    if not (isinstance(notes, dict) and isinstance(notes["enabled"], bool) and isinstance(notes["script"], str)):
+        problems.append("note_candidates: needs a table [note_candidates] with enabled = true or false (and script = "
+                        "\"path\") — off")
+        settings["note_candidates"] = DEFAULTS["note_candidates"]
     return settings, problems
 
 

@@ -171,6 +171,13 @@ Any `dreamem` command may answer `another dreamem pass holds ~/.dreaming right n
 running and the command did nothing. Wait a minute and run the same command again — above all an `applied`, or the answer
 stays open though memory has it.
 
+## Pitfalls that wait to become field notes
+
+`dreamem show` or the line at the start of a session may say "3 marked pitfalls wait to become field notes" (only when
+the person turned it on). It is a number, no memory question: it does not count among the questions, and there is
+nothing to `decide`. Say it in one short line after the review. When the person wants to go through them, use the
+`field-notes` skill and follow its step for pitfalls marked in logs (`candidates`); never guess what they are.
+
 ## When `dreamem` is missing
 
 `dreamem show` fails with "command not found", or commands cannot be run in this session at all: the skill is here,

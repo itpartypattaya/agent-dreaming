@@ -281,6 +281,10 @@ fact_source = "auto"         # auto | holographic | none
 # path = "~/memory.jsonl"
 # enabled = false
 
+[note_candidates]            # how many marked pitfalls wait to become field notes; see below
+# enabled = true             # off by default
+# script = "~/field-notes/scripts/fieldnotes.py"  # when it is not in the skills of Claude Code or Codex
+
 [windows]
 themes_days = 14
 corroboration_days = 30      # Claude Code keeps transcripts 30 days by default
@@ -296,11 +300,24 @@ the profile `default` works on Claude Code's memory notes alone. The MCP `memory
 `mcp-memory`, with every message. In the review, the agent answers a question only in a
 session connected to that question's store; for another project's store it tells you to answer it there.
 
+### Pitfalls that wait to become field notes
+
+The [field-notes](https://github.com/itpartypattaya/field-notes) skill finds the pitfalls you mark with 🪤 in logs of
+your own and makes notes of the ones you name. With `[note_candidates]` `enabled = true` the night asks its script how
+many wait for your decision (`fieldnotes.py candidates --count`, stdin closed, at most 60 seconds) and says so in one
+line: "3 marked pitfalls wait to become field notes". Only the number is read, no text. The line is in the report, in
+`dreamem show` and in the line a session starts with (Codex, Antigravity); after you were shown it, it comes again when
+more wait, or after a week. It is no memory question and takes the place of none. No such skill, an older one or no
+answer: the report is as it was, and `dreamem status` says why (`field notes:`).
+
+dreamem itself still writes only to `~/.dreaming`, but the script it runs keeps its own record in the store of the
+notes: which logs it has read and hashes of what stood in them, no text. A dry run asks it to write nothing.
+
 ## What it reads, writes, and never does
 
 | | |
 |---|---|
-| Reads | `~/.claude/projects/*/*.jsonl` (transcripts), `~/.claude/projects/*/memory/*.md` (auto-memory), `~/.claude/agent-memory/*/` and a project's `.claude/agent-memory[-local]/*/` (subagents), `~/.codex/sessions/**` (`.jsonl` and `.jsonl.zst`), `~/.codex/memories*/`, Antigravity's and Gemini CLI's sessions under `~/.gemini`, `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`, holographic-memory's database (read-only), the MCP `memory` server's JSONL file. |
+| Reads | `~/.claude/projects/*/*.jsonl` (transcripts), `~/.claude/projects/*/memory/*.md` (auto-memory), `~/.claude/agent-memory/*/` and a project's `.claude/agent-memory[-local]/*/` (subagents), `~/.codex/sessions/**` (`.jsonl` and `.jsonl.zst`), `~/.codex/memories*/`, Antigravity's and Gemini CLI's sessions under `~/.gemini`, `CLAUDE.md` / `AGENTS.md` / `GEMINI.md`, holographic-memory's database (read-only), the MCP `memory` server's JSONL file. With `[note_candidates]` on, the number the field-notes script answers (the script reads the logs you named to it). |
 | Writes | only `~/.dreaming` (or `DREAMEM_HOME`): its state, the questions, `report.md`, `summary.json`, `salt` (this install's key for the digests), the digests of clauses you answered about (`candidates.json`), `claude-lines.json` — where in each transcript the lines that may be yours start and end, and for the MCP `memory` server `ids.json` / `first-seen.json` (digests of its observations with an id and the day first seen, never their words). Your messages are read in memory for the pass and stored nowhere — not even as snippets. |
 | Never | writes to memory, transcripts, the agents' settings (`dreamem install` excepted, on your command); sends anything over the network; runs a model. Memory changes are made by your agent, in a session, on your answer or on its own read-only check of a technical fact. (SQLite itself may create the `-wal`/`-shm` files next to the holographic-memory database when it reads a database in WAL mode whose writer is not running, as any reader does; the database is never written.) |
 
